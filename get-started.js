@@ -228,13 +228,21 @@ const Onboarding = {
   loadPreferences() {
     const prefs = Auth.getPreferences();
     
-    document.getElementById('pref-default-mode')?.value = prefs.defaultMode || 'hybrid';
-    document.getElementById('pref-default-topk')?.value = prefs.defaultTopK || 5;
-    document.getElementById('pref-preferred-model')?.value = prefs.preferredModels?.[0] || 'gemini-1.5-flash';
-    document.getElementById('pref-auto-enhance')?.checked = prefs.autoEnhance || false;
-    document.getElementById('pref-auto-save')?.checked = prefs.autoSave !== false;
-    document.getElementById('pref-analytics')?.checked = prefs.analytics || false;
-    document.getElementById('pref-reduced-motion')?.checked = prefs.reducedMotion || false;
+    const modeEl = document.getElementById('pref-default-mode');
+    const topkEl = document.getElementById('pref-default-topk');
+    const modelEl = document.getElementById('pref-preferred-model');
+    const autoEnhanceEl = document.getElementById('pref-auto-enhance');
+    const autoSaveEl = document.getElementById('pref-auto-save');
+    const analyticsEl = document.getElementById('pref-analytics');
+    const reducedMotionEl = document.getElementById('pref-reduced-motion');
+
+    if (modeEl) modeEl.value = prefs.defaultMode || 'hybrid';
+    if (topkEl) topkEl.value = prefs.defaultTopK || 5;
+    if (modelEl) modelEl.value = prefs.preferredModels?.[0] || 'gemini-1.5-flash';
+    if (autoEnhanceEl) autoEnhanceEl.checked = prefs.autoEnhance || false;
+    if (autoSaveEl) autoSaveEl.checked = prefs.autoSave !== false;
+    if (analyticsEl) analyticsEl.checked = prefs.analytics || false;
+    if (reducedMotionEl) reducedMotionEl.checked = prefs.reducedMotion || false;
   },
 
   savePreferences() {

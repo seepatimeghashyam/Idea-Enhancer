@@ -45,10 +45,10 @@ const ResultsPage = {
     this.currentTopK = parseInt(params.get('top_k')) || 5;
 
     // Update UI
-    document.getElementById('results-query')?.textContent = 
-      this.currentQuery ? `"${this.currentQuery}"` : '';
-    document.getElementById('mode-text')?.textContent = 
-      this.currentMode.charAt(0).toUpperCase() + this.currentMode.slice(1);
+    const queryEl = document.getElementById('results-query');
+    const modeEl = document.getElementById('mode-text');
+    if (queryEl) queryEl.textContent = this.currentQuery ? `"${this.currentQuery}"` : '';
+    if (modeEl) modeEl.textContent = this.currentMode.charAt(0).toUpperCase() + this.currentMode.slice(1);
   },
 
   bindEvents() {
@@ -111,7 +111,7 @@ const ResultsPage = {
     this.showLoading(true);
 
     try {
-      const response = await fetch(`${window.IDEA_ENHANCER_API_BASE_URL || 'http://localhost:8000'}/search`, {
+      const response = await fetch(`${window.IDEA_ENHANCER_API_BASE_URL}/search`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -654,7 +654,7 @@ const ResultsPage = {
         top_k: this.currentTopK.toString()
       });
 
-      const response = await fetch(`${window.IDEA_ENHANCER_API_BASE_URL || 'http://localhost:8000'}/export?${params.toString()}`);
+      const response = await fetch(`${window.IDEA_ENHANCER_API_BASE_URL}/export?${params.toString()}`);
       
       if (!response.ok) throw new Error('Export failed');
 

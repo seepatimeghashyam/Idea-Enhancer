@@ -32,32 +32,40 @@ if not exist ".env" (
 REM Create data directory if needed
 if not exist "data" mkdir data
 
+REM Check if node_modules exists
+if not exist "node_modules" (
+    echo.
+    echo [INFO] Installing npm dependencies...
+    npm install
+    echo.
+)
+
 echo.
 echo =========================================
 echo Starting Idea Enhancer V2...
 echo =========================================
 echo.
-echo Backend API will be at:  http://localhost:8000
-echo Frontend will be at:     http://localhost:5500
-echo API Docs (Swagger):      http://localhost:8000/docs
+echo Backend API will be at:  http://127.0.0.1:8000
+echo Frontend will be at:     http://127.0.0.1:5500
+echo API Docs (Swagger):      http://127.0.0.1:8000/docs
 echo.
 echo Press Ctrl+C in each window to stop the servers
 echo =========================================
 echo.
 
 REM Start backend API in new window
-start "Idea Enhancer API" cmd /k "call venv\Scripts\activate.bat && python -m uvicorn src.main:app --reload --host 0.0.0.0 --port 8000"
+start "Idea Enhancer API" cmd /k "call venv\Scripts\activate.bat && python -m uvicorn src.main:app --reload --host 127.0.0.1 --port 8000"
 
 REM Give API a moment to start
 timeout /t 3 >nul
 
-REM Start frontend server in new window
-start "Idea Enhancer Frontend" cmd /k "call venv\Scripts\activate.bat && python -m http.server 5500"
+REM Start frontend with Vite (HMR, stable, fast) in new window
+start "Idea Enhancer Frontend" cmd /k "npm run dev"
 
 echo.
 echo [SUCCESS] Both servers started!
 echo.
-echo Open http://localhost:5500 in your browser
+echo Open http://127.0.0.1:5500 in your browser
 echo.
 echo To stop: Close the two command windows that opened
 echo.

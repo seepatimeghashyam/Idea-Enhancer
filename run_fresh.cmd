@@ -70,6 +70,14 @@ pip install "chromadb>=1.0" --only-binary=chroma-hnswlib -q
 echo.
 echo [INFO] All dependencies installed successfully!
 
+REM Install npm dependencies for Vite frontend
+echo.
+echo [INFO] Installing npm dependencies (Vite)... 
+npm install
+
+echo.
+echo [INFO] All dependencies installed successfully!
+
 REM Check for .env file
 if not exist ".env" (
     echo.

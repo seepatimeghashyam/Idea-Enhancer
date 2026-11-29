@@ -14,8 +14,9 @@
 // ---------------------------------------------------------------------------
 function readApiBaseUrl() {
   const configured = String(
-    (typeof window !== 'undefined' && window.IDEA_ENHANCER_API_BASE_URL) || 'http://localhost:8000'
+    (typeof window !== 'undefined' && window.IDEA_ENHANCER_API_BASE_URL) || ''
   );
+  if (!configured) return '';
   try {
     const url = new URL(configured);
     const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname.toLowerCase());
