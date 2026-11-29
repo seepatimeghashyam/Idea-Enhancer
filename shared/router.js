@@ -3,7 +3,7 @@
  * Hash-based routing: #/search, #/results, #/history, etc.
  */
 
-const Router = {
+export const Router = {
   routes: new Map(),
   currentRoute: null,
   transitioning: false,
@@ -149,7 +149,7 @@ const Router = {
 };
 
 // Helper: Create nav link with proper attributes
-function createNavLink(path, text, options = {}) {
+export function createNavLink(path, text, options = {}) {
   const url = Router.url(path);
   const isActive = Router.currentRoute?.path === path || 
     (Router.currentRoute?.path?.startsWith(path) && path !== '/');
@@ -166,7 +166,3 @@ function createNavLink(path, text, options = {}) {
     </a>
   `;
 }
-
-// Export for modules
-window.Router = Router;
-window.createNavLink = createNavLink;
