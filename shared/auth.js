@@ -104,7 +104,7 @@ const Auth = {
   },
 
   // Require auth (redirect if not logged in)
-  requireAuth(redirectTo = 'index.html') {
+  requireAuth(redirectTo = 'get-started.html') {
     if (!this.isLoggedIn()) {
       window.location.href = redirectTo + '?redirect=' + encodeURIComponent(window.location.pathname);
       return false;
@@ -189,8 +189,8 @@ const Auth = {
       this.bindUserMenu();
     } else {
       container.innerHTML = `
-        <a href="index.html?mode=login" class="px-4 py-2 text-sm font-medium text-slate-700 hover:text-indigo-600 transition-colors">Sign In</a>
-        <a href="index.html?mode=signup" class="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-sm transition-all shadow-sm hover:shadow-md">
+        <a href="get-started.html?mode=login" class="px-4 py-2 text-sm font-medium text-slate-700 hover:text-indigo-600 transition-colors">Sign In</a>
+        <a href="get-started.html?mode=signup" class="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-sm transition-all shadow-sm hover:shadow-md">
           <span>Get Started</span>
         </a>
       `;

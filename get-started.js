@@ -11,6 +11,12 @@ const Onboarding = {
   init() {
     // Check if already logged in
     if (Auth.isLoggedIn()) {
+      // Check for redirect parameter
+      const redirectUrl = new URLSearchParams(window.location.search).get('redirect');
+      if (redirectUrl) {
+        window.location.href = redirectUrl;
+        return;
+      }
       this.currentStep = 2;
       this.showStep(2);
       this.loadPreferences();
@@ -119,6 +125,12 @@ const Onboarding = {
     // Auth form submissions handled by Auth.js
     window.addEventListener('auth:change', (e) => {
       if (e.detail.loggedIn) {
+        // Check for redirect parameter
+        const redirectUrl = new URLSearchParams(window.location.search).get('redirect');
+        if (redirectUrl) {
+          window.location.href = redirectUrl;
+          return;
+        }
         this.enableContinue('continue-to-prefs');
         // Auto-advance after short delay
         setTimeout(() => this.nextStep(), 500);
