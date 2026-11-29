@@ -6,7 +6,7 @@
 const AUTH_KEY = 'idea-enhancer-auth';
 const SESSION_KEY = 'idea-enhancer-session';
 
-const Auth = {
+export const Auth = {
   // Check if user is logged in
   isLoggedIn() {
     const session = this.getSession();
@@ -318,6 +318,3 @@ if (document.readyState === 'loading') {
 } else {
   Auth.initAuthUI();
 }
-
-// Export for modules
-window.Auth = Auth;
