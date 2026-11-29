@@ -23,6 +23,8 @@ const Onboarding = {
     } else {
       this.showStep(1);
       this.renderAuthForms();
+      // Bind auth form events after forms are rendered
+      Auth.bindAuthEvents();
     }
 
     this.bindEvents();
