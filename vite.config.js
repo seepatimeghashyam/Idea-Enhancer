@@ -12,7 +12,6 @@ export default defineConfig({
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         bypass: (req, res, options) => {
-          // Don't proxy HTML files or static assets
           if (req.url && (req.url.endsWith('.html') || req.url.includes('.'))) {
             return req.url;
           }
