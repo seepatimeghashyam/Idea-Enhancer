@@ -1,8 +1,9 @@
-"""Dependency-injected orchestrator for BM25, vector retrieval, and RRF."""
+"""Dependency-injected orchestrator for BM25, optional vector retrieval, and RRF."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Optional
 
 from src.core.contracts import ProjectRecord, Retriever, SearchMatch
 from src.core.evidence import _evidence_terms, inspect_evidence
@@ -30,14 +31,14 @@ def validate_search_arguments(idea: str, top_k: int) -> tuple[str, int]:
 
 
 class CoreSearchEngine:
-    """Run both injected retrievers and enrich their RRF results with records."""
+    """Run BM25 and optional vector retriever, fuse with RRF."""
 
     def __init__(
         self,
         records: Sequence[ProjectRecord],
         bm25_retriever: Retriever,
-        vector_retriever: Retriever,
-        use_cross_encoder: bool = True,
+        vector_retriever: Optional[Retriever] = None,
+        use_cross_encoder: bool = False,
     ) -> None:
         if not records:
             raise ValueError("Core Search requires at least one canonical project record.")
@@ -55,8 +56,24 @@ class CoreSearchEngine:
         # Retrieve more candidates for cross-encoder reranking
         initial_k = max(limit * 3, 20) if self._use_cross_encoder else limit
         bm25_hits = self._bm25.search(query, initial_k)
-        vector_hits = self._vector.search(query, initial_k)
-        matches = fuse_rankings(bm25_hits, vector_hits, self._records, initial_k)
+        
+        # Run vector search only if available
+        if self._vector is not None:
+            vector_hits = self._vector.search(query, initial_k)
+            matches = fuse_rankings(bm25_hits, vector_hits, self._records, initial_k)
+        else:
+            # BM25 only - no vector search, create matches from BM25 hits
+            # Assign pseudo rrf_score based on rank (higher rank = higher score)
+            matches = [
+                type('Match', (), {
+                    'project': self._records[hit.project_id],
+                    'rank': i + 1,
+                    'bm25_rank': i + 1,
+                    'vector_rank': 0,
+                    'rrf_score': 1.0 / (i + 1),  # Pseudo-score based on rank
+                })()
+                for i, hit in enumerate(bm25_hits)
+            ]
 
         query_terms = _evidence_terms(query)
         enriched: list[SearchMatch] = []

@@ -46,10 +46,12 @@ def _make_default_engine(records: Sequence[ProjectRecord]) -> CoreSearchEngine:
             "Core Search retrievers are not installed yet; BM25 and vector retriever modules are required."
         ) from error
 
-    use_cross_encoder = os.getenv("USE_CROSS_ENCODER", "1").strip().lower() not in {"0", "false", "no", "off"}
+    use_cross_encoder = os.getenv("USE_CROSS_ENCODER", "0").strip().lower() not in {"0", "false", "no", "off"}
+    use_vector = os.getenv("USE_VECTOR_SEARCH", "0").strip().lower() not in {"0", "false", "no", "off"}
 
     try:
-        return CoreSearchEngine(records, BM25Retriever(records), VectorRetriever(records), use_cross_encoder=use_cross_encoder)
+        vector_retriever = VectorRetriever(records) if use_vector else None
+        return CoreSearchEngine(records, BM25Retriever(records), vector_retriever, use_cross_encoder=use_cross_encoder)
     except CoreSearchUnavailable:
         raise
     except Exception as error:

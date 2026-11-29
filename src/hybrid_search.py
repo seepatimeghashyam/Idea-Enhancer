@@ -344,7 +344,7 @@ async def create_hybrid_search_service() -> HybridSearchService:
     config = HybridSearchConfig(
         innovation_threshold=float(os.getenv("HYBRID_INNOVATION_THRESHOLD", "0.7")),
         common_query_cache_ttl=int(os.getenv("HYBRID_CACHE_TTL", "3600")),
-        enable_cross_encoder=os.getenv("USE_CROSS_ENCODER", "1").lower() not in {"0", "false", "no"},
+        enable_cross_encoder=os.getenv("USE_CROSS_ENCODER", "0").lower() not in {"0", "false", "no"},
         enable_citation_expansion=os.getenv("LIVE_CITATION_EXPANSION", "0").lower() not in {"0", "false", "no"},
         enable_query_expansion=os.getenv("LIVE_QUERY_EXPANSION", "0").lower() not in {"0", "false", "no"}
     )
