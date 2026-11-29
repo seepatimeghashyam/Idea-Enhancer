@@ -753,11 +753,20 @@ def create_app(
             async with httpx.AsyncClient(timeout=30.0) as client:
                 result = await provider.search(idea, client, limit=top_k)
             
+            # Convert CandidateRecord objects to dicts for JSON serialization
+            candidates = result.get("candidates", [])
+            serialized_candidates = []
+            for c in candidates:
+                if hasattr(c, 'public_dict'):
+                    serialized_candidates.append(c.public_dict())
+                else:
+                    serialized_candidates.append(c)
+            
             return JSONResponse(content={
                 "status": "success" if result.get("state") == "success" else "error",
                 "provider": provider_id,
                 "state": result.get("state"),
-                "candidates": result.get("candidates", []),
+                "candidates": serialized_candidates,
                 "error": result.get("error")
             })
         except Exception as e:

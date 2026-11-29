@@ -215,7 +215,7 @@ class SemanticScholarProvider:
 class ArXivProvider:
     """arXiv API provider."""
     name = "arxiv"
-    endpoint = "http://export.arxiv.org/api/query"
+    endpoint = "https://export.arxiv.org/api/query"
 
     async def search(
         self,
@@ -431,9 +431,7 @@ class CrossRefProvider:
                 publication_year=year,
                 venue=venue,
                 citation_count=citation_count,
-                type=item.get("type"),
-                publisher=item.get("publisher"),
-                subject=item.get("subject")
+                work_type=item.get("type")
             ))
         
         if items and not candidates:
@@ -559,10 +557,15 @@ ADDITIONAL_PROVIDERS = {
     "core": COREProvider,
 }
 
+# Providers that require API keys
+PROVIDERS_REQUIRING_API_KEY = {"semantic_scholar", "core"}
+
 
 def get_additional_provider(name: str, api_key: Optional[str] = None):
     """Factory to get additional provider instance."""
     provider_class = ADDITIONAL_PROVIDERS.get(name)
     if not provider_class:
         raise ValueError(f"Unknown provider: {name}")
-    return provider_class(api_key=api_key)
+    if name in PROVIDERS_REQUIRING_API_KEY:
+        return provider_class(api_key=api_key)
+    return provider_class()

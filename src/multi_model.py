@@ -14,9 +14,24 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from src.enhance.contracts import EnhanceResponse as EnhancementOutput
+from src.enhance.contracts import EnhanceResponse as EnhancementOutput, Facet, Recommendation
 
 logger = logging.getLogger(__name__)
+
+
+def _empty_enhancement_output() -> EnhancementOutput:
+    """Create a minimal valid EnhancementOutput for error cases."""
+    return EnhancementOutput(
+        status="partial",
+        idea="",
+        scope="local",
+        coverage="No evidence available",
+        overlap_summary="No matches found",
+        facets={},
+        recommendations=[],
+        evidence=[],
+        warnings=[]
+    )
 
 
 @dataclass
@@ -223,7 +238,7 @@ class GeminiProvider(ModelProvider):
         if not api_key:
             return EnhancementResponse(
                 model_id=request.model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=0,
                 tokens_used=0,
                 cost_estimate=0.0,
@@ -253,7 +268,7 @@ class GeminiProvider(ModelProvider):
                 if resp.status_code != 200:
                     return EnhancementResponse(
                         model_id=request.model_id,
-                        output=EnhancementOutput(),
+                        output=_empty_enhancement_output(),
                         latency_ms=latency,
                         tokens_used=0,
                         cost_estimate=0.0,
@@ -287,7 +302,7 @@ class GeminiProvider(ModelProvider):
         except Exception as e:
             return EnhancementResponse(
                 model_id=request.model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=int((time.time() - start_time) * 1000),
                 tokens_used=0,
                 cost_estimate=0.0,
@@ -361,7 +376,7 @@ class OpenRouterProvider(ModelProvider):
         if not api_key:
             return EnhancementResponse(
                 model_id=request.model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=0,
                 tokens_used=0,
                 cost_estimate=0.0,
@@ -400,7 +415,7 @@ class OpenRouterProvider(ModelProvider):
                 if resp.status_code != 200:
                     return EnhancementResponse(
                         model_id=request.model_id,
-                        output=EnhancementOutput(),
+                        output=_empty_enhancement_output(),
                         latency_ms=latency,
                         tokens_used=0,
                         cost_estimate=0.0,
@@ -434,7 +449,7 @@ class OpenRouterProvider(ModelProvider):
         except Exception as e:
             return EnhancementResponse(
                 model_id=request.model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=int((time.time() - start_time) * 1000),
                 tokens_used=0,
                 cost_estimate=0.0,
@@ -508,7 +523,7 @@ class HuggingFaceProvider(ModelProvider):
         if not api_key:
             return EnhancementResponse(
                 model_id=request.model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=0,
                 tokens_used=0,
                 cost_estimate=0.0,
@@ -543,7 +558,7 @@ class HuggingFaceProvider(ModelProvider):
                 if resp.status_code != 200:
                     return EnhancementResponse(
                         model_id=request.model_id,
-                        output=EnhancementOutput(),
+                        output=_empty_enhancement_output(),
                         latency_ms=latency,
                         tokens_used=0,
                         cost_estimate=0.0,
@@ -579,7 +594,7 @@ class HuggingFaceProvider(ModelProvider):
         except Exception as e:
             return EnhancementResponse(
                 model_id=request.model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=int((time.time() - start_time) * 1000),
                 tokens_used=0,
                 cost_estimate=0.0,
@@ -658,7 +673,7 @@ class GroqProvider(ModelProvider):
         if not api_key:
             return EnhancementResponse(
                 model_id=request.model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=0,
                 tokens_used=0,
                 cost_estimate=0.0,
@@ -695,7 +710,7 @@ class GroqProvider(ModelProvider):
                 if resp.status_code != 200:
                     return EnhancementResponse(
                         model_id=request.model_id,
-                        output=EnhancementOutput(),
+                        output=_empty_enhancement_output(),
                         latency_ms=latency,
                         tokens_used=0,
                         cost_estimate=0.0,
@@ -729,7 +744,7 @@ class GroqProvider(ModelProvider):
         except Exception as e:
             return EnhancementResponse(
                 model_id=request.model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=int((time.time() - start_time) * 1000),
                 tokens_used=0,
                 cost_estimate=0.0,
@@ -824,7 +839,7 @@ class OllamaProvider(ModelProvider):
                 if resp.status_code != 200:
                     return EnhancementResponse(
                         model_id=request.model_id,
-                        output=EnhancementOutput(),
+                        output=_empty_enhancement_output(),
                         latency_ms=latency,
                         tokens_used=0,
                         cost_estimate=0.0,
@@ -857,7 +872,7 @@ class OllamaProvider(ModelProvider):
         except Exception as e:
             return EnhancementResponse(
                 model_id=request.model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=int((time.time() - start_time) * 1000),
                 tokens_used=0,
                 cost_estimate=0.0,
@@ -983,7 +998,7 @@ class MultiModelEnhancer:
         except ValueError as e:
             return EnhancementResponse(
                 model_id=model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=0,
                 tokens_used=0,
                 cost_estimate=0.0,
@@ -1005,7 +1020,7 @@ class MultiModelEnhancer:
                         )
             return EnhancementResponse(
                 model_id=model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=0,
                 tokens_used=0,
                 cost_estimate=0.0,
@@ -1059,7 +1074,7 @@ class MultiModelEnhancer:
             model_id: result if not isinstance(result, Exception) 
             else EnhancementResponse(
                 model_id=model_id,
-                output=EnhancementOutput(),
+                output=_empty_enhancement_output(),
                 latency_ms=0,
                 tokens_used=0,
                 cost_estimate=0.0,
