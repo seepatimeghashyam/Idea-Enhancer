@@ -17,9 +17,6 @@ if not exist "venv" (
 echo [OK] Virtual environment found
 echo.
 
-echo [INFO] Activating virtual environment...
-call venv\Scripts\activate.bat
-
 REM Quick check if .env exists
 if not exist ".env" (
     echo.
@@ -40,6 +37,12 @@ if not exist "node_modules" (
     echo.
 )
 
+REM Kill any existing processes on ports 5500 and 8000
+echo [INFO] Cleaning up old processes...
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr :5500') do taskkill /F /PID %%a >nul 2>&1
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr :8000') do taskkill /F /PID %%a >nul 2>&1
+timeout /t 1 >nul
+
 echo.
 echo =========================================
 echo Starting Idea Enhancer V2...
@@ -53,8 +56,8 @@ echo Press Ctrl+C in each window to stop the servers
 echo =========================================
 echo.
 
-REM Start backend API in new window
-start "Idea Enhancer API" cmd /k "call venv\Scripts\activate.bat && python -m uvicorn src.main:app --reload --host 127.0.0.1 --port 8000"
+REM Start backend API in new window - use full venv python path
+start "Idea Enhancer API" cmd /k "venv\Scripts\python.exe -m uvicorn src.main:app --reload --host 127.0.0.1 --port 8000"
 
 REM Give API a moment to start
 timeout /t 3 >nul
