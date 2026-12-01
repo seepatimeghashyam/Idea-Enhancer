@@ -24,15 +24,15 @@ import httpx
 logger = logging.getLogger("idea_enhancer.enhance")
 
 # Time allowed for ONE model attempt (seconds). Thinking models can be slow.
-GEMINI_REQUEST_TIMEOUT_SECONDS = 45
+GEMINI_REQUEST_TIMEOUT_SECONDS = 30
 # Time allowed for the WHOLE chain of models together (the browser waits 180 s).
-GEMINI_CHAIN_TIMEOUT_SECONDS = 140
+GEMINI_CHAIN_TIMEOUT_SECONDS = 75
 # Room for the answer. Models that "think" spend part of this budget thinking.
-GEMINI_MAX_OUTPUT_TOKENS = 8192
+GEMINI_MAX_OUTPUT_TOKENS = 3072
 
 # Used when nothing is configured. Best model first, safest (biggest daily
 # quota) last. Unknown ids are harmless: a 404 just skips to the next model.
-DEFAULT_MODEL_CHAIN = ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+DEFAULT_MODEL_CHAIN = ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite")
 
 _GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 _MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
