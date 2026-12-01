@@ -1,8 +1,8 @@
 # Idea Enhancer — API Contract
 
-This document defines the approved HTTP API contract for Idea Enhancer V1. All modules (frontend, API, core search) must use these definitions. Do not change request/response fields, route names, or error formats without a Decision Request and project-owner approval.
+This document describes the HTTP API used by the three-step Idea Enhancer workflow.
 
-> **Implementation status (2026-11-04):** `POST /search` remains the historical local-dataset contract below. The independent MVP adds `POST /live-search` for OpenAlex and GitHub candidate discovery; its separate response semantics are documented below. External provider use still requires live network access. `POST /enhance` remains deferred.
+`POST /search` queries the curated local dataset. `POST /live-search` queries external providers only when requested by the user. `POST /enhance` receives the idea and bounded evidence selected from the results page and calls Gemini server-side.
 
 ---
 
@@ -107,7 +107,9 @@ Search the indexed project database for ideas related to the submitted text.
       "vector_rank": 3,
       "rrf_score": 0.0323,
       "shared_elements": ["Raspberry Pi", "crop monitoring", "CNN"],
-      "verification_status": "checked"
+      "verification_status": "checked",
+      "bm25_score": 4.12,
+      "vector_similarity": 0.81
     },
     {
       "project_id": "global_107",
@@ -127,7 +129,18 @@ Search the indexed project database for ideas related to the submitted text.
     }
   ],
   "message": null,
-  "warnings": []
+  "warnings": [],
+  "idea_assessment": {
+    "word_count": 12,
+    "content_term_count": 8,
+    "specificity": "sufficient",
+    "suggestion": null
+  },
+  "routing": {
+    "search_online": true,
+    "reason": "local_match_uncertain",
+    "local_confidence": "weak"
+  }
 }
 ```
 
@@ -143,6 +156,10 @@ Search the indexed project database for ideas related to the submitted text.
 | `matches` | array | Ordered list of match objects, best rank first. Empty array if no matches found. |
 | `message` | string or null | Optional message (e.g., informational notes). `null` when not applicable. |
 | `warnings` | array of strings | Any non-fatal warnings (e.g., `top_k` was clamped). Empty array when none. |
+| `idea_assessment` | object | Deterministic word/content-term counts and a specificity hint; this is not an LLM judgment. |
+| `routing` | object | Advice about whether live search may help. This does not start a provider request. |
+
+`routing.reason` is `idea_needs_detail`, `strong_local_match`, `local_match_uncertain`, or `no_local_match`. A strong local match requires BM25/vector rank agreement and lexical overlap. Other sufficiently specific ideas are recommended for live search. These are uncalibrated routing heuristics; the frontend must still require user consent before any provider request.
 
 ### Match object fields
 
@@ -187,7 +204,18 @@ When the retrievers return no candidates, the API returns a success response wit
   "result_count": 0,
   "matches": [],
   "message": "No records were returned from the current search.",
-  "warnings": []
+  "warnings": [],
+  "idea_assessment": {
+    "word_count": 7,
+    "content_term_count": 5,
+    "specificity": "sufficient",
+    "suggestion": null
+  },
+  "routing": {
+    "search_online": true,
+    "reason": "no_local_match",
+    "local_confidence": "weak"
+  }
 }
 ```
 
@@ -222,34 +250,34 @@ When the retrievers return no candidates, the API returns a success response wit
 
 ---
 
+## `GET /enhance/models`
+
+Returns the server-configured Gemini model IDs, the current UTC usage date, and per-model request/answer/failure counts. Counts describe API attempts observed by this app; they do not represent Google's remaining quota.
+
 ## `POST /enhance`
 
-> **Status: DEFERRED.** This endpoint is not approved for implementation until `POST /search` works with real data and an LLM provider is approved. The schema below is a proposal for future approval — not a committed contract.
-
-Generate a constrained improvement suggestion based on the submitted idea and a specific matched project.
-
-### Proposed request (not yet approved)
+Sends the idea and up to 20 selected evidence records to the server-configured Gemini provider. The API key is server-side only. The optional `model` must be one of the model IDs returned by `GET /enhance/models`; it is tried first, with configured fallback models used for retryable failures.
 
 ```json
 {
-  "idea": "An IoT-based crop disease detection system using Raspberry Pi and CNNs",
-  "match_project_id": "rvce_042"
+  "idea": "A sufficiently detailed engineering project idea",
+  "model": "gemini-3.5-flash-lite",
+  "evidence": [
+    {
+      "id": "local:project_123",
+      "title": "Example project",
+      "description": "A source-provided description excerpt",
+      "url": "https://example.org/project",
+      "source": "Local collection",
+      "rank": 1
+    }
+  ]
 }
 ```
 
-### Proposed response (not yet approved)
+Each evidence ID must be unique; URLs must be HTTPS. The response includes `status`, `idea`, `scope`, `coverage`, `overlap_summary`, five evidence-cited `facets`, `recommendations`, the exact evidence used, and `warnings`. Citations are checked against the supplied IDs. Unsupported overlap claims are downgraded; recommendations without valid citations are retained only when explicitly marked as general advice. Gemini output is not proof of originality, completion, or source validity.
 
-```json
-{
-  "status": "success",
-  "match_project_id": "rvce_042",
-  "suggestion": "LLM-generated text based on actual retrieved evidence.",
-  "basis": ["Evidence elements used to generate the suggestion"],
-  "confidence": "limited"
-}
-```
-
-The final schema will be approved when the LLM provider decision (D-008) is revisited.
+Errors use the common envelope. Gemini configuration errors return `GEMINI_CONFIGURATION_ERROR`; exhausted provider failures return `GEMINI_UNAVAILABLE`; malformed model output returns `GEMINI_INVALID_OUTPUT`.
 
 ---
 
@@ -298,7 +326,7 @@ These fields must remain distinct. No module should collapse them into a single 
 
 ## `POST /live-search` — Independent Research Mode
 
-This route is separate from `/search`; it never substitutes historical records. It accepts the same validated request fields and bounds. Provider discovery is performed against OpenAlex and GitHub, then candidates are reranked locally.
+This route is separate from `/search`; it never substitutes historical records. It accepts the same validated request fields and bounds. Provider discovery is performed against OpenAlex, GitHub, Crossref, and arXiv, then candidates are reranked locally.
 
 The successful envelope uses `status: "success"` plus a `search_state` of `complete`, `partial`, `degraded`, or `no_candidates`. `providers` reports each source's state and count. `ranking_mode` is `hybrid_rrf`, `bm25_only`, or `not_run`. `recurring_evidence` contains terms/topics observed across multiple returned candidates. A successful no-candidate response is HTTP 200. When both providers are unavailable, return HTTP 503 with `error_code: "LIVE_SEARCH_UNAVAILABLE"` and provider states in `details`.
 

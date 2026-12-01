@@ -14,6 +14,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from src.enhance.contracts import EnhanceEvidenceRequest
+from src.enhance.provider import (
+    GeminiProvider,
+    ProviderBadOutput,
+    ProviderConfigurationError,
+    ProviderUnavailable,
+)
+from src.enhance.service import EnhanceService
+from src.enhance.usage import GeminiUsageStore
 from src.search_gateway import (
     CoreSearchGateway,
     CoreSearchUnavailable,
@@ -22,6 +31,7 @@ from src.search_gateway import (
     UnavailableCoreSearchGateway,
 )
 from src.live_search.service import LiveSearchService, LiveSearchUnavailable
+from src.search_routing import assess_idea, recommend_online_search
 
 MIN_IDEA_LENGTH = 10
 MAX_IDEA_LENGTH = 2000
@@ -187,6 +197,8 @@ def format_match(record: Mapping[str, Any]) -> dict[str, Any]:
         "bm25_rank": record.get("bm25_rank"),
         "vector_rank": record.get("vector_rank"),
         "rrf_score": record.get("rrf_score"),
+        "bm25_score": record.get("bm25_score"),
+        "vector_similarity": record.get("vector_similarity"),
         "shared_elements": record.get("shared_elements", []),
         "verification_status": record.get("verification_status"),
     }
@@ -196,6 +208,8 @@ def success_response(query: str, outcome: SearchOutcome, warnings: list[str]) ->
     """Build the exact top-level success response from the approved contract."""
 
     matches = [format_match(record) for record in outcome.matches]
+    assessment = assess_idea(query)
+    routing = recommend_online_search(query, outcome.matches, assessment)
     return {
         "status": "success",
         "query": query,
@@ -203,15 +217,29 @@ def success_response(query: str, outcome: SearchOutcome, warnings: list[str]) ->
         "matches": matches,
         "message": None if matches else NO_MATCH_MESSAGE,
         "warnings": [*warnings, *outcome.warnings],
+        "idea_assessment": assessment,
+        "routing": routing,
     }
 
 
 def create_app(
     search_gateway: SearchGateway | None = None,
     live_search_service: LiveSearchService | None = None,
+    enhance_service: EnhanceService | None = None,
+    usage_store: GeminiUsageStore | None = None,
 ) -> FastAPI:
     """Create an app with an injectable search boundary for tests and integration."""
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv()
+    except ImportError:
+        pass
     live_service = live_search_service or LiveSearchService()
+    gateway = search_gateway or CoreSearchGateway()
+    usage = usage_store or GeminiUsageStore()
+    gemini = GeminiProvider(usage_store=usage)
+    enhancer = enhance_service or EnhanceService(gateway, live_service, provider=gemini)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -229,6 +257,10 @@ def create_app(
             yield
         finally:
             await live_service.close()
+            if search_gateway is None:
+                from src.database import close_search_engine
+
+                close_search_engine()
 
     app = FastAPI(title="Idea Enhancer API", lifespan=lifespan)
     # The frontend runs on a different local port during development.
@@ -237,11 +269,9 @@ def create_app(
         CORSMiddleware,
         allow_origins=configured_cors_origins(),
         allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(?::\d+)?$",
-        allow_methods=["POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type", "Accept"],
     )
-    gateway = search_gateway or CoreSearchGateway()
-
     @app.get("/health", tags=["operations"])
     def health() -> dict[str, str]:
         """Report process liveness without checking providers, indexes, or models."""
@@ -344,6 +374,48 @@ def create_app(
             "warnings": [*warnings, *outcome.warnings],
             "recurring_evidence": list(outcome.recurring_evidence),
         })
+
+    @app.get("/enhance/models")
+    def enhancement_models() -> dict[str, Any]:
+        return {
+            "provider": "gemini",
+            "models": list(gemini.models),
+            "usage_date": "UTC",
+            "usage_counts": usage.counts(gemini.models),
+            "usage_note": "Counts are requests observed by this app, not remaining Google quota.",
+        }
+
+    @app.post("/enhance")
+    async def enhance(payload: EnhanceEvidenceRequest) -> JSONResponse:
+        if payload.model is not None and payload.model not in gemini.models:
+            return error_response(
+                422,
+                "INVALID_MODEL",
+                "Choose a Gemini model configured by the server.",
+                {"field": "model", "allowed_models": list(gemini.models)},
+            )
+        try:
+            result = await enhancer.enhance_evidence(payload)
+        except ProviderConfigurationError as error:
+            return error_response(503, "GEMINI_CONFIGURATION_ERROR", str(error))
+        except ProviderUnavailable as error:
+            logger.warning("Gemini enhancement unavailable: %s", error)
+            return error_response(503, "GEMINI_UNAVAILABLE", str(error))
+        except ProviderBadOutput as error:
+            logger.warning("Gemini returned unusable enhancement output: %s", error)
+            return error_response(502, "GEMINI_INVALID_OUTPUT", str(error))
+        except Exception:
+            logger.exception("Gemini enhancement failed")
+            return error_response(
+                500,
+                "ENHANCEMENT_FAILED",
+                "An internal error occurred while enhancing the idea. Please try again.",
+            )
+
+        response_data = result.model_dump()
+        response_data["model_used"] = gemini.last_model_used
+        response_data["usage_counts"] = usage.counts(gemini.models)
+        return JSONResponse(status_code=200, content=response_data)
 
     return app
 

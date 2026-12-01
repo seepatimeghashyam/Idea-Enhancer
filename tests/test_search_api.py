@@ -44,16 +44,61 @@ def test_search_returns_contract_response_and_calls_core_with_normalized_input()
                 "bm25_rank": 1,
                 "vector_rank": 2,
                 "rrf_score": 0.0323,
+                "bm25_score": None,
+                "vector_similarity": None,
                 "shared_elements": ["Raspberry Pi"],
                 "verification_status": "checked",
             }
         ],
         "message": None,
         "warnings": [],
+        "idea_assessment": {
+            "word_count": 4,
+            "content_term_count": 3,
+            "specificity": "needs_detail",
+            "suggestion": "Add the problem, target users or environment, and one method or technology to improve discovery.",
+        },
+        "routing": {
+            "search_online": False,
+            "reason": "idea_needs_detail",
+            "local_confidence": "unknown",
+        },
     }
     assert "abstract" not in response.json()["matches"][0]
     assert "tech_stack" not in response.json()["matches"][0]
     assert calls == [("Crop disease monitoring system", 5)]
+
+
+def test_search_returns_routing_advice_without_calling_online_providers() -> None:
+    class LiveService:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def start(self) -> None:
+            return None
+
+        async def close(self) -> None:
+            return None
+
+        async def search(self, idea: str, top_k: int) -> Any:
+            self.calls += 1
+            raise AssertionError("Online search must be a separate, consented request.")
+
+    live = LiveService()
+    client = TestClient(create_app(
+        MockCoreSearchGateway(outcome=SearchOutcome(matches=())),
+        live_search_service=live,
+    ))
+
+    response = client.post(
+        "/search",
+        json={"idea": "Edge federated anomaly detection for battery degradation in underwater robots"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["routing"]["search_online"] is True
+    assert response.json()["routing"]["reason"] == "no_local_match"
+    assert live.calls == 0
 
 
 def test_search_rejects_too_short_ideas_using_error_envelope() -> None:

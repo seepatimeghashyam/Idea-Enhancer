@@ -218,6 +218,8 @@ __marimo__/
 .streamlit/secrets.toml
 # ChromaDB local storage
 chroma_db/
+data/gemini_usage.sqlite3
+data/gemini_usage.sqlite3-journal
 
 # Local evaluation artifacts may contain unreviewed provider data or private reviewer notes.
 # Approved, human-reviewed benchmark artifacts can be force-added after project-owner review.

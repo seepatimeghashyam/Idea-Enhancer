@@ -47,6 +47,11 @@ class CoreSearchEngine:
         self._bm25 = bm25_retriever
         self._vector = vector_retriever
 
+    def close(self) -> None:
+        close = getattr(self._vector, "close", None)
+        if callable(close):
+            close()
+
     def search(self, idea: str, top_k: int = 5) -> list[SearchMatch]:
         query, limit = validate_search_arguments(idea, top_k)
         bm25_hits = self._bm25.search(query, limit)
@@ -66,6 +71,8 @@ class CoreSearchEngine:
                     rrf_score=match.rrf_score,
                     shared_elements=evidence.shared_elements,
                     verification_status=evidence.verification_status,
+                    bm25_score=match.bm25_score,
+                    vector_similarity=match.vector_similarity,
                 )
             )
         return enriched

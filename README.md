@@ -1,63 +1,67 @@
 # Idea Enhancer
 
-Idea Enhancer helps engineering students evaluate proposed project ideas against historical project records and discover related academic papers and open-source repositories through live search.
+Idea Enhancer helps engineering students compare an idea with a curated local project collection, optionally discover related papers and repositories online, and ask Gemini for evidence-grounded next steps.
 
-## Current MVP state
+## The three-step flow
 
-- The responsive HTML/Tailwind/vanilla JavaScript frontend has two separate modes: Offline Demo searches the local historical CSV; Live Research queries OpenAlex and GitHub.
-- `POST /search` preserves the historical Core Search contract. `POST /live-search` reports provider states and ranks external candidates through the app's BM25, dense embedding, and RRF pipeline.
-- Dense ranking uses `BAAI/bge-small-en-v1.5` when available. If the model cannot load, live results are explicitly marked as keyword-only degraded results; if both providers fail, live search returns unavailable and never falls back to historical records.
-- The supplied conservative search-ready dataset is installed at `data/historical_projects.csv`. Its quality limitations are documented in [Dataset Readiness](docs/DATASET_READINESS.md).
-- A sun/moon control switches between the warm light theme and ambient dark theme.
-- Live Research tells users before submission that their idea is sent to OpenAlex and GitHub; Offline Demo states that it does not send the query to those providers. Candidate metadata and source links are shown only when returned by a provider. Search order is not a similarity percentage, originality guarantee, or verification of source claims.
-- LLM-generated recommendations remain deferred.
+1. **Idea:** Describe the project. Local search always runs first; you can opt in to live search.
+2. **Research:** Review local BM25 + sentence-embedding results. If the match is uncertain and you opted in, OpenAlex, GitHub, Crossref, and arXiv are queried in parallel. You can also explicitly request live search.
+3. **Enhance:** Choose a server-configured Gemini model and review its analysis, recommendations, and evidence citations.
+
+Live results are never silently added to the saved local dataset. Only records a person has reviewed can be imported, using `scripts/import_reviewed_provider_records.py`. Search ranking is not a similarity percentage or originality guarantee, and source claims are not independently verified by the app.
 
 ## Run locally
 
-Use Python 3.12, matching the CI runtime. On Windows, create and activate a project environment, then install the dependencies:
+Use Python 3.12. In PowerShell, from the repository root:
 
-    py -3.12 -m venv .venv
-    .\.venv\Scripts\Activate.ps1
-    python -m pip install -r requirements.txt
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
 
-Start the API from the repository root:
+Set `GEMINI_API_KEY` in the server-side `.env` to enable enhancement. Optionally configure `GEMINI_MODELS` as a comma-separated ordered fallback list. Keep the key out of frontend files and version control.
 
-    python -m uvicorn src.main:app --reload
+Start the API and static frontend in separate terminals:
 
-In a second terminal, serve the frontend from the repository root:
+```powershell
+python -m uvicorn src.main:app --reload
+```
 
-    python -m http.server 5500
+```powershell
+python -m http.server 5500
+```
 
-Open http://localhost:5500. Choose **Offline Demo** to search the supplied local dataset or **Live Research** to search external sources. Live search requires internet access. The first semantic search may download the embedding model; set `LIVE_DENSE_SEARCH=0` to use explicitly degraded BM25-only live ranking. GitHub accepts unauthenticated requests; an optional `GITHUB_TOKEN` raises its rate limit. Copy `.env.example` to `.env` for local configuration. `EMBEDDING_MODEL` and `CHROMA_DB_PATH` configure offline search; `LIVE_EMBEDDING_MODEL` and `LIVE_DENSE_SEARCH` configure live ranking.
+Open [http://localhost:5500](http://localhost:5500). Search and enhancement use the API at `http://localhost:8000`. Live search also needs internet access; GitHub supports unauthenticated requests at a lower rate limit, or an optional server-side `GITHUB_TOKEN`.
 
-For a separately hosted frontend, set its public API origin in `config.js` and add that exact HTTPS frontend origin to the backend's `CORS_ALLOWED_ORIGINS`. Never put API tokens in `config.js`.
+The local vector index is built from `data/historical_projects.csv`. The first run may take longer while the local sentence-transformer model downloads and the index is prepared. Configure `EMBEDDING_MODEL`, `CHROMA_DB_PATH`, and `IDEA_ENHANCER_DATASET` in `.env` if needed. Live dense reranking is off by default (`LIVE_DENSE_SEARCH=0`) to avoid a second heavyweight model load; live results disclose when they use keyword-only ranking.
 
-## Start on the prepared demo laptop
+## Reviewed dataset imports
 
-Double-click `Run Idea Enhancer.cmd`. It opens the API and frontend in separate windows, then opens http://localhost:5500. Keep both server windows open while presenting. Close both windows to stop the app.
+Provider responses are per-search research leads and are not persisted. To add reviewed records, prepare a JSON list of provider candidates and set `review_status` to `"approved"` only after human review. The importer validates source type, provider ID, description, and HTTPS source URL, preserves the baseline CSV, and refuses to overwrite an existing output:
 
-Choose **Offline Demo** for a predictable walkthrough using the local historical dataset. Choose **Live Research** to query OpenAlex and GitHub. The first semantic search may take longer while the model loads. Keep the API and frontend server windows open while presenting. Search matches are evidence leads, not proof of similarity, originality, or independent source verification.
+```powershell
+python scripts/import_reviewed_provider_records.py --input reviewed_records.json --output data/historical_projects_reviewed.csv
+```
 
-The launcher uses Ubuntu WSL and the Python 3.12 environment at `~/.venvs/idea-enhancer-py312`. It does not guess among system interpreters or unrelated virtual environments. Set `IDEA_ENHANCER_WSL_PYTHON` only when using another Python 3.12 executable with the project dependencies installed. Fresh developers should follow the dependency installation instructions above and in [Live Search](docs/LIVE_SEARCH.md).
+After reviewing the generated CSV, set `IDEA_ENHANCER_DATASET=./data/historical_projects_reviewed.csv` in `.env` and restart the API.
 
-Run tests with:
+## Gemini usage and fallback
 
-    python -m pytest tests -q
+`GEMINI_MODELS` defines the ordered fallback chain; the preferred model selected in the UI is attempted first. The app records its own daily UTC request, answer, and failure counts per model in `GEMINI_USAGE_DB`. These are application-observed API attempts, not Google's remaining quota or a reservation of future capacity.
 
-## Stack
+## Tests
 
-- Frontend: HTML, Tailwind CSS CDN, vanilla JavaScript
-- API: Python and FastAPI
-- Retrieval: rank-bm25, ChromaDB, BAAI/bge-small-en-v1.5
-- Fusion: Reciprocal Rank Fusion (RRF)
-- Live discovery: OpenAlex Works API and GitHub Repository Search API via `httpx`
+```powershell
+python -m pytest tests -q
+```
 
-## Developer docs
+## Documentation
 
-- [Live Research setup, providers, states, and evaluation](docs/LIVE_SEARCH.md)
 - [API contract](docs/API_CONTRACT.md)
+- [Live search providers and limitations](docs/LIVE_SEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Decision log](docs/DECISIONS.md)
-- [Operations, quotas, workflow data flow, and staging checklist](docs/OPERATIONS.md)
+- [Dataset readiness](docs/DATASET_READINESS.md)
 
-RRF values are ordering values, not similarity percentages. Dataset records and their source URLs still require source-level review before results are described as independently verified.
+The app is a research aid, not a plagiarism detector, originality checker, or substitute for verifying source records.

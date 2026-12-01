@@ -9,6 +9,7 @@ import os
 import re
 from collections.abc import Mapping
 from typing import Any, Protocol
+from xml.etree import ElementTree
 from urllib.parse import urlparse
 
 import httpx
@@ -258,4 +259,180 @@ class GitHubProvider:
             ))
         if results and not candidates:
             return ProviderResult(self.name, "invalid_response", (), "invalid_records", "GitHub results contained no usable repository records.")
+        return _result(self.name, candidates)
+
+
+class CrossrefProvider:
+    name = "crossref"
+    endpoint = "https://api.crossref.org/works"
+
+    async def search(self, idea: str, client: httpx.AsyncClient, limit: int = 20) -> ProviderResult:
+        bounded_limit = min(max(int(limit), 1), MAX_PROVIDER_CANDIDATES)
+        try:
+            payload = await get_json(
+                client,
+                self.endpoint,
+                params={"query.bibliographic": _SPACE.sub(" ", idea).strip()[:512], "rows": bounded_limit},
+                headers={"User-Agent": "IdeaEnhancer/1.0 (engineering project discovery)"},
+            )
+        except ProviderFailure as error:
+            return _failed(self.name, error)
+
+        message = payload.get("message")
+        items = message.get("items") if isinstance(message, dict) else None
+        if not isinstance(items, list):
+            return ProviderResult(self.name, "invalid_response", (), "invalid_shape", "Crossref returned an unexpected result list.")
+
+        candidates: list[CandidateRecord] = []
+        for item in items[:bounded_limit]:
+            if not isinstance(item, dict):
+                continue
+            doi = _clean_text(item.get("DOI"), 512)
+            provider_id = doi or _clean_text(item.get("URL"), 2048)
+            titles = item.get("title")
+            title = _clean_text(titles[0], 2000) if isinstance(titles, list) and titles else None
+            if not provider_id or not title:
+                continue
+
+            abstract = item.get("abstract")
+            if isinstance(abstract, str):
+                abstract = re.sub(r"<[^>]*>", " ", abstract)
+            authors = tuple(
+                name
+                for author in (item.get("author") if isinstance(item.get("author"), list) else [])
+                if isinstance(author, dict)
+                for name in [
+                    _clean_text(
+                        " ".join(
+                            part for part in (author.get("given"), author.get("family")) if isinstance(part, str)
+                        ),
+                        300,
+                    )
+                ]
+                if name
+            )[:30]
+            date_data = item.get("published-print") or item.get("published-online") or item.get("issued")
+            date_parts = date_data.get("date-parts") if isinstance(date_data, dict) else None
+            first_date = date_parts[0] if isinstance(date_parts, list) and date_parts else []
+            year = first_date[0] if first_date and isinstance(first_date[0], int) else None
+            if year is not None and not 1000 <= year <= 9999:
+                year = None
+            month = first_date[1] if len(first_date) > 1 and isinstance(first_date[1], int) else None
+            day = first_date[2] if len(first_date) > 2 and isinstance(first_date[2], int) else None
+            publication_date = (
+                f"{year:04d}-{month:02d}-{day:02d}"
+                if year is not None and month is not None and day is not None
+                else f"{year:04d}-{month:02d}"
+                if year is not None and month is not None
+                else f"{year:04d}"
+                if year is not None
+                else None
+            )
+            container = item.get("container-title")
+            venue = _clean_text(container[0], 500) if isinstance(container, list) and container else None
+            citation_count = item.get("is-referenced-by-count")
+            candidates.append(CandidateRecord(
+                candidate_id=_candidate_id(self.name, provider_id),
+                source_provider=self.name,
+                provider_id=provider_id,
+                candidate_type="paper",
+                title=title,
+                description=_clean_text(abstract),
+                source_url=_safe_url(item.get("URL")) or (_safe_url(f"https://doi.org/{doi}") if doi else None),
+                doi=doi,
+                authors=authors,
+                publication_date=publication_date,
+                publication_year=year,
+                work_type=_clean_text(item.get("type"), 120),
+                venue=venue,
+                citation_count=(
+                    citation_count
+                    if isinstance(citation_count, int) and not isinstance(citation_count, bool) and citation_count >= 0
+                    else None
+                ),
+            ))
+        if items and not candidates:
+            return ProviderResult(self.name, "invalid_response", (), "invalid_records", "Crossref results contained no usable paper records.")
+        return _result(self.name, candidates)
+
+
+class ArxivProvider:
+    name = "arxiv"
+    endpoint = "https://export.arxiv.org/api/query"
+
+    async def search(self, idea: str, client: httpx.AsyncClient, limit: int = 20) -> ProviderResult:
+        bounded_limit = min(max(int(limit), 1), MAX_PROVIDER_CANDIDATES)
+        terms = _github_search_terms(idea)
+        query = " AND ".join(f"all:{term}" for term in terms[:6])
+        try:
+            response = await client.get(
+                self.endpoint,
+                params={"search_query": query, "start": 0, "max_results": bounded_limit},
+                headers={"User-Agent": "IdeaEnhancer/1.0 (engineering project discovery)"},
+            )
+            if response.status_code == 429:
+                raise ProviderFailure("rate_limited", "rate_limited", "The arXiv rate limit was reached.")
+            if response.status_code in {401, 403}:
+                raise ProviderFailure("authentication_error", "authentication", "arXiv rejected the search request.")
+            if response.status_code >= 500:
+                raise ProviderFailure("upstream_error", "upstream_error", "arXiv is temporarily unavailable.")
+            if 300 <= response.status_code < 400:
+                raise ProviderFailure("upstream_error", "unexpected_redirect", "arXiv returned an unexpected redirect.")
+            if response.status_code >= 400:
+                raise ProviderFailure("upstream_error", "upstream_error", "arXiv rejected the search request.")
+            if len(response.content) > 2 * 1024 * 1024:
+                raise ProviderFailure("invalid_response", "response_too_large", "The arXiv response exceeded the size limit.")
+            feed = ElementTree.fromstring(response.content)
+        except ProviderFailure as error:
+            return _failed(self.name, error)
+        except httpx.TimeoutException:
+            return ProviderResult(self.name, "timeout", (), "timeout", "The arXiv request timed out.")
+        except httpx.RequestError:
+            return ProviderResult(self.name, "network_error", (), "network_error", "arXiv could not be reached.")
+        except ElementTree.ParseError:
+            return ProviderResult(self.name, "invalid_response", (), "invalid_xml", "arXiv returned an unreadable response.")
+
+        atom = "{http://www.w3.org/2005/Atom}"
+        arxiv = "{http://arxiv.org/schemas/atom}"
+        candidates: list[CandidateRecord] = []
+        for entry in feed.findall(f"{atom}entry")[:bounded_limit]:
+            provider_url = _clean_text(entry.findtext(f"{atom}id"), 512)
+            title = _clean_text(entry.findtext(f"{atom}title"), 2000)
+            if not provider_url or not title:
+                continue
+            identifier = provider_url.rstrip("/").rsplit("/", 1)[-1]
+            categories = tuple(
+                category.get("term", "").strip()
+                for category in entry.findall(f"{atom}category")
+                if category.get("term", "").strip()
+            )[:30]
+            published = _clean_text(entry.findtext(f"{atom}published"), 32)
+            year = None
+            if published and len(published) >= 4 and published[:4].isdigit():
+                year = int(published[:4])
+            authors = tuple(
+                author_name
+                for author in entry.findall(f"{atom}author")
+                for author_name in [_clean_text(author.findtext(f"{atom}name"), 300)]
+                if author_name
+            )[:30]
+            candidates.append(CandidateRecord(
+                candidate_id=_candidate_id(self.name, identifier),
+                source_provider=self.name,
+                provider_id=identifier,
+                candidate_type="paper",
+                title=title,
+                description=_clean_text(entry.findtext(f"{atom}summary")),
+                source_url=_safe_url(provider_url),
+                authors=authors,
+                publication_date=published,
+                publication_year=year,
+                work_type="preprint",
+                topics=categories,
+                open_access=True,
+                provider_metadata={
+                    "comment": _clean_text(entry.findtext(f"{arxiv}comment"), 1000),
+                    "journal_reference": _clean_text(entry.findtext(f"{arxiv}journal_ref"), 1000),
+                },
+            ))
         return _result(self.name, candidates)

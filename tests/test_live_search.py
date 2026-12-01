@@ -16,7 +16,15 @@ from fastapi.testclient import TestClient
 
 from src.live_search.contracts import CandidateRecord, ProviderResult
 from src.live_search.http import MAX_PROVIDER_RESPONSE_BYTES, _retry_after_seconds
-from src.live_search.providers import GitHubProvider, OpenAlexProvider, _github_search_terms, _safe_url, reconstruct_abstract
+from src.live_search.providers import (
+    ArxivProvider,
+    CrossrefProvider,
+    GitHubProvider,
+    OpenAlexProvider,
+    _github_search_terms,
+    _safe_url,
+    reconstruct_abstract,
+)
 from src.live_search.retrieval import DenseUnavailable, _rrf_fuse, rank_candidates
 from src.live_search.service import LiveSearchService, LiveSearchUnavailable
 from src.main import create_app, configured_cors_origins
@@ -105,6 +113,78 @@ def test_openalex_provider_maps_paper_fields_and_preserves_unknowns() -> None:
         assert paper.source_url == "https://publisher.example/paper"
         assert paper.repository_created_at is None
         assert paper.owner is None
+
+    asyncio.run(scenario())
+
+
+def test_crossref_provider_maps_only_source_supplied_metadata() -> None:
+    payload = {
+        "message": {
+            "items": [{
+                "DOI": "10.1234/test",
+                "URL": "https://doi.org/10.1234/test",
+                "title": ["Test-only assistive robotics paper"],
+                "abstract": "<jats:p>Verified abstract text.</jats:p>",
+                "author": [{"given": "Test", "family": "Author"}],
+                "published-print": {"date-parts": [[2023, 5, 2]]},
+                "type": "journal-article",
+                "container-title": ["Test Journal"],
+                "is-referenced-by-count": 8,
+            }]
+        }
+    }
+
+    async def scenario() -> None:
+        async def handler(request: httpx.Request) -> httpx.Response:
+            assert request.url.params["rows"] == "5"
+            return httpx.Response(200, json=payload)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            result = await CrossrefProvider().search("assistive robotics", client, 5)
+
+        assert result.state == "success"
+        paper = result.candidates[0]
+        assert paper.title == "Test-only assistive robotics paper"
+        assert paper.description == "Verified abstract text."
+        assert paper.authors == ("Test Author",)
+        assert paper.publication_date == "2023-05-02"
+        assert paper.publication_year == 2023
+        assert paper.citation_count == 8
+        assert paper.source_url == "https://doi.org/10.1234/test"
+
+    asyncio.run(scenario())
+
+
+def test_arxiv_provider_parses_atom_records_and_keeps_completion_unknown() -> None:
+    xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+      <entry>
+        <id>https://arxiv.org/abs/2401.01234v2</id>
+        <title>Test-only lightweight robotics planner</title>
+        <summary>A bounded synthetic abstract.</summary>
+        <published>2024-01-03T00:00:00Z</published>
+        <author><name>Test Author</name></author>
+        <category term="cs.RO" />
+        <arxiv:comment>test-only source comment</arxiv:comment>
+      </entry>
+    </feed>"""
+
+    async def scenario() -> None:
+        async def handler(request: httpx.Request) -> httpx.Response:
+            assert request.url.params["max_results"] == "4"
+            return httpx.Response(200, text=xml)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            result = await ArxivProvider().search("lightweight robotics planner", client, 4)
+
+        assert result.state == "success"
+        paper = result.candidates[0]
+        assert paper.provider_id == "2401.01234v2"
+        assert paper.authors == ("Test Author",)
+        assert paper.publication_year == 2024
+        assert paper.topics == ("cs.RO",)
+        assert paper.work_type == "preprint"
+        assert paper.provider_metadata["comment"] == "test-only source comment"
 
     asyncio.run(scenario())
 

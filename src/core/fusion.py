@@ -1,4 +1,4 @@
-"""Deterministic Reciprocal Rank Fusion over rank-only retriever output."""
+"""Deterministic Reciprocal Rank Fusion over independently ranked retriever output."""
 
 from __future__ import annotations
 
@@ -23,6 +23,12 @@ def _validated_ranks(hits: Sequence[RetrievalHit], label: str) -> dict[str, int]
             raise FusionError(f"{label} retriever returned an empty or invalid project_id.")
         if isinstance(hit.rank, bool) or not isinstance(hit.rank, int) or hit.rank < 1:
             raise FusionError(f"{label} rank for {hit.project_id!r} must be a positive 1-based integer.")
+        if hit.score is not None and (
+            isinstance(hit.score, bool)
+            or not isinstance(hit.score, (int, float))
+            or not math.isfinite(hit.score)
+        ):
+            raise FusionError(f"{label} score for {hit.project_id!r} must be a finite number when present.")
         if hit.project_id in ranks:
             raise FusionError(f"{label} retriever returned duplicate project_id {hit.project_id!r}.")
         if hit.rank in used_ranks:
@@ -56,6 +62,11 @@ def fuse_rankings(
 
     bm25_ranks = _validated_ranks(bm25_hits, "BM25")
     vector_ranks = _validated_ranks(vector_hits, "Vector")
+    bm25_hits_by_id = {hit.project_id: hit for hit in bm25_hits}
+    vector_hits_by_id = {hit.project_id: hit for hit in vector_hits}
+    vector_similarity_by_id = {
+        project_id: hit.score for project_id, hit in vector_hits_by_id.items()
+    }
     project_ids = set(bm25_ranks) | set(vector_ranks)
 
     unknown_ids = sorted(project_ids - records_by_id.keys())
@@ -80,6 +91,8 @@ def fuse_rankings(
                 rrf_score=score,
                 shared_elements=[],
                 verification_status="unchecked",
+                bm25_score=(bm25_hits_by_id[project_id].score if project_id in bm25_hits_by_id else None),
+                vector_similarity=(vector_similarity_by_id.get(project_id)),
             )
         )
 
@@ -101,6 +114,8 @@ def fuse_rankings(
             rrf_score=match.rrf_score,
             shared_elements=match.shared_elements,
             verification_status=match.verification_status,
+            bm25_score=match.bm25_score,
+            vector_similarity=match.vector_similarity,
         )
         for index, match in enumerate(fused[:top_k], start=1)
     ]

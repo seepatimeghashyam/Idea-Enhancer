@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Get evidence-grounded project suggestions from Gemini.">
+  <title>Idea Enhancer — Gemini analysis</title>
+  <link rel="stylesheet" href="./app.css">
+  <script src="./config.js" defer></script>
+  <script src="./ui.js" defer></script>
+  <script src="./enhance.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./index.html" aria-label="Idea Enhancer home">
+      <span class="brand-mark" aria-hidden="true">IE</span>
+      <span>Idea Enhancer</span>
+    </a>
+    <nav class="step-nav" aria-label="Progress">
+      <span>1 <span>Idea</span></span>
+      <span>2 <span>Research</span></span>
+      <span aria-current="step">3 <span>Enhance</span></span>
+    </nav>
+  </header>
+
+  <main class="page-shell">
+    <div class="results-header">
+      <p class="eyebrow">Step 3 · Gemini enhancement</p>
+      <h1>Turn evidence into next steps</h1>
+      <p id="enhance-idea" class="query-text"></p>
+    </div>
+
+    <section class="panel">
+      <div class="section-heading">
+        <span class="step-number">03</span>
+        <div>
+          <h2>Choose a Gemini model</h2>
+          <p>We use the server-configured Gemini models only. If a model is rate-limited or unavailable, the next configured model is tried.</p>
+        </div>
+      </div>
+      <div class="model-controls">
+        <div>
+          <label for="model-select">Preferred model</label>
+          <select id="model-select" aria-describedby="usage-note"></select>
+        </div>
+        <button id="enhance-button" class="button button-primary" type="button">Analyze this idea</button>
+      </div>
+      <p id="usage-status" class="status" role="status" aria-live="polite">Loading configured models and today's request counts…</p>
+      <div id="usage-grid" class="usage-grid" aria-label="Gemini request counts"></div>
+      <p id="usage-note" class="usage-note">Counts are requests this app sent today (UTC), not Google's remaining quota. Your Gemini key stays on the server.</p>
+      <p id="enhance-error" class="notice notice-error" role="alert" hidden></p>
+    </section>
+
+    <section id="analysis" class="analysis hidden" aria-live="polite">
+      <div class="panel">
+        <p class="eyebrow">Evidence-grounded summary</p>
+        <h2 id="overlap-summary"></h2>
+        <p id="model-used" class="provider-status"></p>
+      </div>
+      <div>
+        <h2>Overlap by dimension</h2>
+        <div id="facet-grid" class="facet-grid"></div>
+      </div>
+      <div>
+        <h2>Potential next steps</h2>
+        <ol id="recommendation-list" class="result-list"></ol>
+      </div>
+      <div class="panel">
+        <h2>Evidence used</h2>
+        <ol id="evidence-list" class="result-list"></ol>
+      </div>
+    </section>
+
+    <div class="action-row page-actions">
+      <a class="button button-secondary" href="./results.html">← Back to research results</a>
+      <a class="button button-secondary" href="./index.html">Start another idea</a>
+    </div>
+    <p class="disclaimer">Gemini can suggest directions, but it cannot establish that an idea is original or that a listed project is complete. Confirm all claims with the linked sources.</p>
+  </main>
+  <footer class="site-footer">Idea Enhancer · Gemini suggestions are not a substitute for source review.</footer>
+</body>
+</html>

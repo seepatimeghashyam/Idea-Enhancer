@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+import math
 import os
 import sys
 from collections.abc import Sequence
@@ -70,6 +73,7 @@ class VectorRetriever:
         self._records = list(records)
         self._embedder = embedder
         self._chroma_client = chroma_client
+        self._owns_chroma_client = chroma_client is None
         self._collection_name = collection_name or "idea_enhancer_vector_index"
         self._persist_directory = persist_directory
         self._collection: Any = None
@@ -77,6 +81,17 @@ class VectorRetriever:
 
         if auto_build and self._records:
             self.build_index()
+
+    def close(self) -> None:
+        """Release an owned persistent client when the application shuts down."""
+        client = self._chroma_client
+        self._collection = None
+        self._is_indexed = False
+        if self._owns_chroma_client and client is not None:
+            self._chroma_client = None
+            close = getattr(client, "close", None)
+            if callable(close):
+                close()
 
     def _get_embedder(self) -> Any:
         if self._embedder is not None:
@@ -112,31 +127,72 @@ class VectorRetriever:
                 f"Failed to initialize ChromaDB persistent client at '{persist_path}': {err}"
             ) from err
 
-    def build_index(self) -> None:
-        """Build or rebuild the vector index from the canonical records."""
+    def _index_signature(self, texts: list[str]) -> tuple[str, str]:
+        _load_environment()
+        model_name = os.getenv("EMBEDDING_MODEL", DEFAULT_MODEL_NAME).strip() or DEFAULT_MODEL_NAME
+        records = sorted(zip((record.project_id for record in self._records), texts))
+        payload = json.dumps(
+            {"model": model_name, "records": records},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        return model_name, hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _get_collection_name(collection: Any) -> str | None:
+        return collection if isinstance(collection, str) else getattr(collection, "name", None)
+
+    def build_index(self, force: bool = False) -> None:
+        """Reuse an unchanged persisted collection, otherwise rebuild its vectors."""
         if not self._records:
             self._is_indexed = True
             return
 
         client = self._get_client()
+        texts = [build_search_text(record) for record in self._records]
+        ids = [record.project_id for record in self._records]
+        model_name, signature = self._index_signature(texts)
+        metadata = {
+            "hnsw:space": "cosine",
+            "dataset_sha256": signature,
+            "embedding_model": model_name,
+        }
+
+        existing = None
+        list_collections = getattr(client, "list_collections", None)
+        if callable(list_collections):
+            names = {
+                name
+                for name in (self._get_collection_name(item) for item in list_collections())
+                if isinstance(name, str)
+            }
+            if self._collection_name in names:
+                existing = client.get_collection(self._collection_name)
+                existing_metadata = getattr(existing, "metadata", None) or {}
+                if (
+                    not force
+                    and existing_metadata.get("dataset_sha256") == signature
+                    and existing_metadata.get("embedding_model") == model_name
+                    and existing.count() == len(self._records)
+                ):
+                    self._collection = existing
+                    self._is_indexed = True
+                    logger.info("Reusing validated Chroma collection '%s'.", self._collection_name)
+                    return
+
         embedder = self._get_embedder()
 
         try:
-            try:
+            if existing is not None:
                 client.delete_collection(self._collection_name)
-            except Exception:
-                pass
             self._collection = client.create_collection(
                 name=self._collection_name,
-                metadata={"hnsw:space": "cosine"},
+                metadata=metadata,
             )
         except Exception as err:
             raise VectorIndexUnavailableError(
                 f"Failed to create ChromaDB collection '{self._collection_name}': {err}"
             ) from err
-
-        texts = [build_search_text(record) for record in self._records]
-        ids = [record.project_id for record in self._records]
 
         try:
             embeddings = self._encode_texts(embedder, texts)
@@ -159,7 +215,7 @@ class VectorRetriever:
                 new_map[r.project_id] = r
             self._records_map = new_map
             self._records = list(records)
-        self.build_index()
+        self.build_index(force=True)
 
     def _encode_texts(self, embedder: Any, texts: list[str]) -> list[list[float]]:
         if hasattr(embedder, "encode"):
@@ -208,6 +264,7 @@ class VectorRetriever:
             results = self._collection.query(
                 query_embeddings=[query_vector],
                 n_results=limit,
+                include=["distances"],
             )
         except Exception as err:
             raise VectorIndexUnavailableError(f"Query execution failed in vector search: {err}") from err
@@ -215,14 +272,25 @@ class VectorRetriever:
         raw_ids: list[str] = []
         if results and "ids" in results and results["ids"] and len(results["ids"]) > 0:
             raw_ids = results["ids"][0]
+        raw_distances: list[Any] = []
+        if results and "distances" in results and results["distances"] and len(results["distances"]) > 0:
+            raw_distances = results["distances"][0]
 
         hits: list[RetrievalHit] = []
         seen_ids: set[str] = set()
         rank = 1
-        for pid in raw_ids:
+        for index, pid in enumerate(raw_ids):
             if pid in self._records_map and pid not in seen_ids:
                 seen_ids.add(pid)
-                hits.append(RetrievalHit(project_id=pid, rank=rank))
+                distance = raw_distances[index] if index < len(raw_distances) else None
+                similarity = (
+                    1.0 - float(distance)
+                    if isinstance(distance, (int, float))
+                    and not isinstance(distance, bool)
+                    and math.isfinite(distance)
+                    else None
+                )
+                hits.append(RetrievalHit(project_id=pid, rank=rank, score=similarity))
                 rank += 1
                 if len(hits) >= top_k:
                     break

@@ -88,6 +88,17 @@ def test_gateway_preserves_successful_empty_results() -> None:
         "matches": [],
         "message": NO_MATCH_MESSAGE,
         "warnings": [],
+        "idea_assessment": {
+            "word_count": 3,
+            "content_term_count": 2,
+            "specificity": "needs_detail",
+            "suggestion": "Add the problem, target users or environment, and one method or technology to improve discovery.",
+        },
+        "routing": {
+            "search_online": False,
+            "reason": "idea_needs_detail",
+            "local_confidence": "unknown",
+        },
     }
 
 

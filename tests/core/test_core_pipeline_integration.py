@@ -83,8 +83,9 @@ class DeterministicFakeEmbedder:
 class FakeCollection:
     """Small in-memory Chroma-shaped collection with deterministic ranked IDs."""
 
-    def __init__(self, response_order: list[str]) -> None:
+    def __init__(self, response_order: list[str], metadata: dict[str, str]) -> None:
         self.response_order = list(response_order)
+        self.metadata = dict(metadata)
         self.ids: list[str] = []
         self.added_documents: list[str] = []
         self.last_n_results: int | None = None
@@ -95,14 +96,28 @@ class FakeCollection:
         self.ids = list(ids)
         self.added_documents = list(documents)
 
-    def query(self, *, query_embeddings: list[list[float]], n_results: int) -> dict[str, list[list[str]]]:
+    def count(self) -> int:
+        return len(self.ids)
+
+    def query(
+        self,
+        *,
+        query_embeddings: list[list[float]],
+        n_results: int,
+        include: list[str],
+    ) -> dict[str, list[list[Any]]]:
         if query_embeddings != [[1.0, 0.0]]:
             raise AssertionError("The deterministic query embedding was not forwarded.")
+        if include != ["distances"]:
+            raise AssertionError("Vector retrieval must request cosine distances.")
         self.last_n_results = n_results
         available = set(self.ids)
         ordered = [project_id for project_id in self.response_order if project_id in available]
         self.last_returned_ids = ordered[:n_results]
-        return {"ids": [self.last_returned_ids]}
+        return {
+            "ids": [self.last_returned_ids],
+            "distances": [[0.1] * len(self.last_returned_ids)],
+        }
 
 
 class FakeChromaClient:
@@ -119,10 +134,18 @@ class FakeChromaClient:
             raise KeyError(name)
         del self.collections[name]
 
+    def list_collections(self) -> list[str]:
+        return list(self.collections)
+
+    def get_collection(self, name: str) -> FakeCollection:
+        return self.collections[name]
+
     def create_collection(self, *, name: str, metadata: dict[str, str]) -> FakeCollection:
-        if metadata != {"hnsw:space": "cosine"}:
+        if metadata.get("hnsw:space") != "cosine":
             raise AssertionError("Vector collection must retain cosine distance configuration.")
-        collection = FakeCollection(self.response_order)
+        if not metadata.get("dataset_sha256") or not metadata.get("embedding_model"):
+            raise AssertionError("Vector collection must record its dataset and model signature.")
+        collection = FakeCollection(self.response_order, metadata)
         self.collections[name] = collection
         return collection
 

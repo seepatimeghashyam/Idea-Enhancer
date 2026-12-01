@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Review local project matches and optional live research sources.">
+  <title>Idea Enhancer — Research results</title>
+  <link rel="stylesheet" href="./app.css">
+  <script src="./config.js" defer></script>
+  <script src="./ui.js" defer></script>
+  <script src="./results.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./index.html" aria-label="Idea Enhancer home">
+      <span class="brand-mark" aria-hidden="true">IE</span>
+      <span>Idea Enhancer</span>
+    </a>
+    <nav class="step-nav" aria-label="Progress">
+      <span>1 <span>Idea</span></span>
+      <span aria-current="step">2 <span>Research</span></span>
+      <span>3 <span>Enhance</span></span>
+    </nav>
+  </header>
+
+  <main class="page-shell">
+    <div class="results-header">
+      <p class="eyebrow">Step 2 · Review the evidence</p>
+      <h1>Your research results</h1>
+      <p id="query-text" class="query-text"></p>
+    </div>
+    <p id="search-status" class="status" role="status" aria-live="polite">Searching your local collection…</p>
+    <p id="search-error" class="notice notice-error" role="alert" hidden></p>
+    <p id="routing-note" class="notice notice-info" hidden></p>
+
+    <section class="result-section" aria-labelledby="local-heading">
+      <h2 id="local-heading">Local project records</h2>
+      <p id="local-empty" class="empty-state hidden">No relevant local records were returned for this idea.</p>
+      <ol id="local-results" class="result-list"></ol>
+    </section>
+
+    <section class="panel result-section" aria-labelledby="online-heading">
+      <div class="section-heading">
+        <span class="step-number">↗</span>
+        <div>
+          <h2 id="online-heading">Live research sources</h2>
+          <p>Online results are fetched only after your permission and remain separate from the saved local collection.</p>
+        </div>
+      </div>
+      <div class="online-controls">
+        <label class="consent-row" for="results-online-consent">
+          <input id="results-online-consent" type="checkbox">
+          <span><strong>Allow live search for this idea</strong><small>Send this idea to OpenAlex, GitHub, Crossref, and arXiv for this search only.</small></span>
+        </label>
+        <button id="online-search-button" class="button button-secondary" type="button">Search online now</button>
+      </div>
+      <p id="provider-status" class="provider-status" aria-live="polite"></p>
+      <p id="online-warnings" class="notice notice-warning" hidden></p>
+      <p id="online-empty" class="empty-state hidden">No live records have been loaded.</p>
+      <ol id="online-results" class="result-list"></ol>
+    </section>
+
+    <div class="action-row">
+      <a class="button button-secondary" href="./index.html">← Edit idea</a>
+      <a id="enhance-link" class="button button-primary" href="./enhance.html">Continue to Gemini enhancement →</a>
+    </div>
+    <p class="disclaimer">A missing match does not prove that similar work does not exist. Source metadata may be incomplete; use the source links to verify details.</p>
+  </main>
+  <footer class="site-footer">Idea Enhancer · Results are research leads, not an originality guarantee.</footer>
+</body>
+</html>
