@@ -10,6 +10,8 @@ const ResultsPage = {
   currentMode: 'hybrid',
   currentTopK: 5,
   currentTab: 'all',
+  currentPage: 1,
+  pageSize: 5,
   results: [],
   filteredResults: [],
   enhancerAbortController: null,
@@ -189,6 +191,8 @@ const ResultsPage = {
   },
 
   applyFilters() {
+    // A changed filter or sort starts from the first page of the new result set.
+    this.currentPage = 1;
     let filtered = [...this.results];
 
     // Source filter
@@ -287,13 +291,21 @@ const ResultsPage = {
       container.innerHTML = '';
       emptyState?.classList.remove('hidden');
       pagination?.classList.add('hidden');
+      this.renderPagination(0);
       return;
     }
 
     emptyState?.classList.add('hidden');
-    pagination?.classList.remove('hidden');
+    const pageCount = Math.ceil(this.filteredResults.length / this.pageSize);
+    this.currentPage = Math.min(Math.max(1, this.currentPage), pageCount);
+    const firstIndex = (this.currentPage - 1) * this.pageSize;
+    const pageResults = this.filteredResults.slice(firstIndex, firstIndex + this.pageSize);
+    this.renderPagination(pageCount);
 
-    container.innerHTML = this.filteredResults.map((result, index) => this.renderResultCard(result, index)).join('');
+    // Keep result ranks and share indices relative to the complete filtered list.
+    container.innerHTML = pageResults
+      .map((result, index) => this.renderResultCard(result, firstIndex + index))
+      .join('');
 
     // Bind expand/collapse
     container.querySelectorAll('.expand-btn').forEach(btn => {
@@ -314,6 +326,42 @@ const ResultsPage = {
     container.querySelectorAll('.citation-btn').forEach(btn => {
       btn.addEventListener('click', () => this.toggleCitations(btn.dataset.id));
     });
+  },
+
+  renderPagination(pageCount) {
+    const pagination = document.getElementById('pagination');
+    const pageNumbers = document.getElementById('page-numbers');
+    const previous = document.getElementById('prev-page');
+    const next = document.getElementById('next-page');
+
+    pagination?.classList.toggle('hidden', pageCount <= 1);
+    if (previous) previous.disabled = pageCount <= 1 || this.currentPage <= 1;
+    if (next) next.disabled = pageCount <= 1 || this.currentPage >= pageCount;
+    if (!pageNumbers) return;
+
+    pageNumbers.innerHTML = Array.from({ length: pageCount }, (_, index) => {
+      const page = index + 1;
+      const isCurrent = page === this.currentPage;
+      return `<button type="button" data-page="${page}" aria-label="Page ${page}" aria-current="${isCurrent ? 'page' : 'false'}" class="min-w-10 px-3 py-2 rounded-xl border ${isCurrent ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">${page}</button>`;
+    }).join('');
+
+    pageNumbers.querySelectorAll('[data-page]').forEach(button => {
+      button.addEventListener('click', () => {
+        this.currentPage = Number(button.dataset.page);
+        this.renderResults();
+        this.updateResultCount();
+      });
+    });
+  },
+
+  changePage(offset) {
+    const pageCount = Math.ceil(this.filteredResults.length / this.pageSize);
+    const nextPage = this.currentPage + offset;
+    if (nextPage < 1 || nextPage > pageCount) return;
+
+    this.currentPage = nextPage;
+    this.renderResults();
+    this.updateResultCount();
   },
 
   renderResultCard(result, index) {
@@ -900,7 +948,15 @@ const ResultsPage = {
   updateResultCount() {
     const countEl = document.getElementById('result-count');
     if (countEl) {
-      countEl.textContent = `${this.filteredResults.length} result${this.filteredResults.length !== 1 ? 's' : ''}`;
+      const total = this.filteredResults.length;
+      const pageCount = Math.ceil(total / this.pageSize);
+      if (total === 0) {
+        countEl.textContent = '0 results';
+      } else {
+        const first = (this.currentPage - 1) * this.pageSize + 1;
+        const last = Math.min(this.currentPage * this.pageSize, total);
+        countEl.textContent = `${total} result${total !== 1 ? 's' : ''} · Showing ${first}–${last} · Page ${this.currentPage} of ${pageCount}`;
+      }
     }
   }
 };
