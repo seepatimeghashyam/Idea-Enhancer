@@ -7,7 +7,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "start:api": "python -m uvicorn src.main:app --host 127.0.0.1 --port 8000",
-    "start:dev": "concurrently -k -n \"API,UI\" -c \"cyan,green\" \"npm run start:api\" \"npm run dev -- --host 127.0.0.1\""
+    "start:dev": "concurrently -k -n \"API,UI\" -c \"cyan,green\" \"npm run start:api\" \"npm run dev -- --host 127.0.0.1 --open\""
   },
   "devDependencies": {
     "vite": "^5.4.0",

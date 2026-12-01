@@ -26,14 +26,15 @@ Requirements: Python 3.12 and Node.js 20 or newer. With Homebrew:
 brew install python@3.12 node
 ```
 
-From the repository folder:
+After cloning the `final` branch, double-click **Run Idea Enhancer.command** in the project folder. It prepares the Python and Node dependencies on first launch, starts both servers, and opens the site in your browser. Press **Ctrl+C** in the Terminal window to stop the app.
+
+You can also start it from Terminal:
 
 ```bash
-chmod +x run_mac.sh
 ./run_mac.sh
 ```
 
-On first launch, the script creates `.venv`, installs dependencies, and copies `.env.example` to `.env`. Open [http://127.0.0.1:5500](http://127.0.0.1:5500) when both servers start. Stop them with **Ctrl+C**. Add `GEMINI_API_KEY` to `.env` only if you want AI enhancement; local search works without it. Live search requires internet access.
+On first launch, the script creates `.venv`, installs dependencies, and copies `.env.example` to `.env`. The browser opens at [http://127.0.0.1:5500](http://127.0.0.1:5500) when Vite starts. Add `GEMINI_API_KEY` to `.env` only if you want AI enhancement; local search works without it. Live search requires internet access. If macOS blocks the `.command` file, Control-click it and choose **Open**.
 
 Manual setup:
 
