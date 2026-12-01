@@ -11,7 +11,7 @@ const ResultsPage = {
   currentTopK: 5,
   currentTab: 'all',
   currentPage: 1,
-  pageSize: 5,
+  pageSize: 10,
   results: [],
   filteredResults: [],
   enhancerAbortController: null,

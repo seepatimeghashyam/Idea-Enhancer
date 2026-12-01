@@ -30,7 +30,7 @@ export const Auth = {
   },
 
   // Login (demo - accepts any credentials)
-  login(email, password, remember = false) {
+  login(email, password, remember = false, displayName = '') {
     if (!email || !password) {
       throw new Error('Email and password are required');
     }
@@ -38,8 +38,8 @@ export const Auth = {
     const user = {
       id: 'user_' + Date.now(),
       email: email.trim().toLowerCase(),
-      name: email.split('@')[0],
-      avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(email.split('@')[0])}&background=6366f1&color=fff&size=128`,
+      name: displayName.trim() || email.trim().split('@')[0],
+      avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName.trim() || email.trim().split('@')[0])}&background=6366f1&color=fff&size=128`,
       createdAt: new Date().toISOString(),
       preferences: {
         theme: 'light',
@@ -68,7 +68,7 @@ export const Auth = {
 
   // Signup (demo - same as login)
   signup(email, password, name) {
-    return this.login(email, password, true);
+    return this.login(email, password, true, name);
   },
 
   // Logout
@@ -289,14 +289,18 @@ export const Auth = {
       tab.addEventListener('click', () => {
         const mode = tab.dataset.mode;
         document.querySelectorAll('.auth-tab').forEach(t => {
-          t.classList.toggle('active', t === tab);
+          const isActive = t === tab;
+          t.className = `auth-tab flex-1 px-4 py-2.5 text-sm font-semibold rounded-lg transition-all ${isActive ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
           t.setAttribute('aria-selected', t === tab);
         });
+        const activeFormId = mode === 'signup' ? 'signup-form' : 'login-form';
         document.querySelectorAll('.auth-panel').forEach(p => {
-          p.classList.toggle('hidden', p.id !== `auth-panel-${mode}`);
+          p.classList.toggle('hidden', p.id !== activeFormId);
         });
         // Update URL without reload
-        history.replaceState(null, '', `?mode=${mode}`);
+        const url = new URL(window.location.href);
+        url.searchParams.set('mode', mode);
+        history.replaceState(null, '', url);
       });
     });
   },
