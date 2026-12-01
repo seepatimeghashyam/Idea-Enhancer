@@ -295,6 +295,62 @@ class VectorRetrieverTests(unittest.TestCase):
         self.assertTrue(reused._is_indexed)
         self.assertEqual(embedder.calls, 1)
 
+    def test_existing_collection_count_error_triggers_rebuild(self) -> None:
+        from src.core.contracts import build_search_text
+
+        record = make_record("RECOVERY-1", title="Agriculture sensor")
+
+        class CorruptCollection:
+            name = "test_corrupt_collection"
+
+            def __init__(self, metadata: dict[str, str]) -> None:
+                self.metadata = metadata
+
+            def count(self) -> int:
+                raise RuntimeError("corrupt collection metadata")
+
+        class RebuiltCollection:
+            def add(self, **kwargs: Any) -> None:
+                self.ids = kwargs["ids"]
+
+        class RecoveringClient:
+            def __init__(self) -> None:
+                self.existing = None
+                self.deleted: list[str] = []
+                self.created: RebuiltCollection | None = None
+
+            def list_collections(self) -> list[CorruptCollection]:
+                return [self.existing]
+
+            def get_collection(self, name: str) -> CorruptCollection:
+                return self.existing
+
+            def delete_collection(self, name: str) -> None:
+                self.deleted.append(name)
+
+            def create_collection(self, name: str, metadata: dict[str, str]) -> RebuiltCollection:
+                self.created = RebuiltCollection()
+                return self.created
+
+        client = RecoveringClient()
+        retriever = self.VectorRetriever(
+            [record],
+            embedder=self.fake_embedder,
+            chroma_client=client,
+            collection_name="test_corrupt_collection",
+            auto_build=False,
+        )
+        model_name, signature = retriever._index_signature([build_search_text(record)])
+        client.existing = CorruptCollection(
+            {"dataset_sha256": signature, "embedding_model": model_name}
+        )
+
+        retriever.build_index()
+
+        self.assertEqual(client.deleted, ["test_corrupt_collection"])
+        self.assertEqual(client.created.ids, ["RECOVERY-1"])
+        self.assertTrue(retriever._is_indexed)
+
     def test_persistent_index_rebuilds_when_dataset_changes(self) -> None:
         client = self._make_ephemeral_client()
         self.VectorRetriever(

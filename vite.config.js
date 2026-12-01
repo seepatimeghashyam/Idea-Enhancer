@@ -8,6 +8,17 @@ export default defineConfig({
     port: 5500,
     host: '127.0.0.1',
     strictPort: true,
+    watch: {
+      ignored: [
+        '**/.git/**',
+        '**/node_modules/**',
+        '**/.venv/**',
+        '**/venv/**',
+        '**/chroma_db/**',
+        '**/data/**',
+        '**/dist/**',
+      ],
+    },
     proxy: {
       '/search': {
         target: 'http://127.0.0.1:8000',

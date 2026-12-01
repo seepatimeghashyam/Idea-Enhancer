@@ -180,12 +180,21 @@ class VectorRetriever:
                     not force
                     and existing_metadata.get("dataset_sha256") == signature
                     and existing_metadata.get("embedding_model") == model_name
-                    and existing.count() == len(self._records)
                 ):
-                    self._collection = existing
-                    self._is_indexed = True
-                    logger.info("Reusing validated Chroma collection '%s'.", self._collection_name)
-                    return
+                    try:
+                        existing_count = existing.count()
+                    except Exception as err:
+                        logger.warning(
+                            "Could not validate persisted Chroma collection '%s'; rebuilding it: %s",
+                            self._collection_name,
+                            err,
+                        )
+                    else:
+                        if existing_count == len(self._records):
+                            self._collection = existing
+                            self._is_indexed = True
+                            logger.info("Reusing validated Chroma collection '%s'.", self._collection_name)
+                            return
 
         embedder = self._get_embedder()
 
