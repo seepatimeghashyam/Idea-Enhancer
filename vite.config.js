@@ -2,7 +2,8 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   root: '.',
-  publicDir: '.',
+  // Never copy the repository (including .venv, .env, data, or tests) into dist.
+  publicDir: false,
   server: {
     port: 5500,
     host: '127.0.0.1',
@@ -59,6 +60,12 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: 'index.html',
+        about: 'about.html',
+        getStarted: 'get-started.html',
+        search: 'search.html',
+        results: 'results.html',
+        history: 'history.html',
+        settings: 'settings.html',
       },
     },
   },

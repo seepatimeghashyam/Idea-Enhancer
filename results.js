@@ -13,6 +13,7 @@ const ResultsPage = {
   results: [],
   filteredResults: [],
   enhancerAbortController: null,
+  enhancementOutput: null,
   comparisonModels: ['gemini-1.5-flash', 'openrouter:mistralai/mixtral-8x7b-instruct', 'huggingface:HuggingFaceH4/zephyr-7b-beta'],
   comparisonResults: {},
 
@@ -23,13 +24,13 @@ const ResultsPage = {
       return;
     }
 
-    // Parse URL params
-    this.parseURLParams();
-
     // Load preferences
     const prefs = Auth.getPreferences();
     this.currentMode = prefs.defaultMode || 'hybrid';
     this.currentTopK = prefs.defaultTopK || 5;
+
+    // URL values represent this search and take precedence over saved defaults.
+    this.parseURLParams();
 
     // Bind events
     this.bindEvents();
@@ -41,8 +42,10 @@ const ResultsPage = {
   parseURLParams() {
     const params = new URLSearchParams(window.location.search);
     this.currentQuery = params.get('q') || '';
-    this.currentMode = params.get('mode') || 'hybrid';
-    this.currentTopK = parseInt(params.get('top_k')) || 5;
+    const requestedMode = params.get('mode');
+    if (['local', 'live', 'hybrid'].includes(requestedMode)) this.currentMode = requestedMode;
+    const requestedTopK = Number.parseInt(params.get('top_k'), 10);
+    if (Number.isInteger(requestedTopK)) this.currentTopK = Math.min(20, Math.max(1, requestedTopK));
 
     // Update UI
     const queryEl = document.getElementById('results-query');
@@ -88,16 +91,13 @@ const ResultsPage = {
       window.location.href = 'search.html';
     });
 
-    // Enhancer panel
-    document.getElementById('enhance-btn')?.addEventListener('click', () => this.openEnhancer());
+    // Enhancer panel and request
+    document.getElementById('open-enhancer')?.addEventListener('click', () => this.openEnhancer());
+    document.getElementById('enhance-btn')?.addEventListener('click', () => this.runEnhancement());
     document.getElementById('close-enhancer')?.addEventListener('click', () => this.closeEnhancer());
     document.getElementById('close-enhancer-bottom')?.addEventListener('click', () => this.closeEnhancer());
     document.getElementById('enhancer-overlay')?.addEventListener('click', () => this.closeEnhancer());
-
-    // Enhancer model change
-    document.getElementById('enhancer-model')?.addEventListener('change', () => {
-      // Model changed, ready for next enhancement
-    });
+    this.enhancementOutput = document.getElementById('enhancement-output');
 
     // Auth changes
     window.addEventListener('auth:change', (e) => {
@@ -111,7 +111,12 @@ const ResultsPage = {
     this.showLoading(true);
 
     try {
-      const response = await fetch(`${window.IDEA_ENHANCER_API_BASE_URL}/search`, {
+      const modeConfig = {
+        local: { path: '/search', mode: 'local' },
+        live: { path: '/live-search', mode: 'live' },
+        hybrid: { path: '/v2/search/hybrid', mode: 'auto' }
+      }[this.currentMode] || { path: '/search', mode: 'local' };
+      const response = await fetch(`${window.IDEA_ENHANCER_API_BASE_URL}${modeConfig.path}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -119,7 +124,7 @@ const ResultsPage = {
         body: JSON.stringify({
           idea: this.currentQuery,
           top_k: this.currentTopK,
-          mode: this.currentMode
+          ...(this.currentMode === 'hybrid' ? { mode: modeConfig.mode } : {})
         })
       });
 
@@ -129,7 +134,13 @@ const ResultsPage = {
         throw new Error(data.message || 'Search failed');
       }
 
-      this.results = data.matches || [];
+      this.results = (data.matches || []).map((match) => ({
+        ...match,
+        abstract: match.abstract || match.description || match.description_excerpt || '',
+        source_type: match.source_type || (match.candidate_type === 'paper'
+          ? 'research_paper'
+          : match.candidate_type === 'repository' ? 'open_source_repository' : match.candidate_type)
+      }));
       this.applyFilters();
       this.renderModeNotice(data);
       this.renderProviderStatus(data);
@@ -168,7 +179,7 @@ const ResultsPage = {
             <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></path></svg>
           </div>
           <h3 class="text-lg font-bold text-slate-900 mb-2">Search Failed</h3>
-          <p class="text-slate-600 mb-4">${message}</p>
+          <p class="text-slate-600 mb-4">${this.escapeHtml(message)}</p>
           <button onclick="window.ResultsPage.fetchResults()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm">Retry</button>
         </div>
       `;
@@ -554,16 +565,17 @@ const ResultsPage = {
     const notice = document.getElementById('mode-notice');
     if (!notice) return;
 
-    if (this.currentMode === 'local' || (data.state && data.state !== 'complete')) {
+    const searchState = data.search_state || data.state;
+    if (this.currentMode === 'local' || (searchState && !['complete', 'success'].includes(searchState))) {
       notice.classList.remove('hidden');
       notice.innerHTML = `
         <span class="font-bold uppercase tracking-wider text-xs bg-amber-200 text-amber-950 px-2 py-0.5 rounded shrink-0">
-          ${this.currentMode === 'local' ? 'Offline Demo' : data.state?.charAt(0).toUpperCase() + data.state?.slice(1)}
+          ${this.currentMode === 'local' ? 'Local Search' : this.escapeHtml(searchState?.charAt(0).toUpperCase() + searchState?.slice(1) || 'Partial results')}
         </span>
         <p class="flex-1 min-w-0 leading-relaxed">
           ${this.currentMode === 'local' 
             ? 'Results from local historical project dataset. Links and records may not have been independently verified.'
-            : 'Some discovery sources were unavailable; results may be incomplete.'}
+            : this.escapeHtml((data.warnings || []).join(' ') || 'Some discovery sources were unavailable; results may be incomplete.')}
         </p>
       `;
     } else {
@@ -677,6 +689,7 @@ const ResultsPage = {
     if (panel) panel.classList.remove('translate-x-full');
     if (overlay) overlay.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
 
   closeEnhancer() {
@@ -685,6 +698,117 @@ const ResultsPage = {
     if (panel) panel.classList.add('translate-x-full');
     if (overlay) overlay.classList.add('hidden');
     document.body.style.overflow = '';
+  },
+
+  async runEnhancement() {
+    const button = document.getElementById('enhance-btn');
+    const spinner = document.getElementById('enhance-spinner');
+    const status = document.getElementById('enhance-status');
+    if (!button || !this.currentQuery) {
+      if (status) status.textContent = 'Run a search first, then try enhancing that idea.';
+      return;
+    }
+
+    this.enhancerAbortController?.abort();
+    this.enhancerAbortController = new AbortController();
+    button.disabled = true;
+    spinner?.classList.remove('hidden');
+    if (status) status.textContent = 'Retrieving evidence and generating recommendations…';
+    this.enhancementOutput?.classList.add('hidden');
+    this.enhancementOutput?.replaceChildren();
+
+    try {
+      const response = await fetch(`${window.IDEA_ENHANCER_API_BASE_URL}/enhance`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          idea: this.currentQuery,
+          scope: this.currentMode === 'live' ? 'online' : 'local',
+          top_k: Math.min(10, Math.max(1, this.currentTopK))
+        }),
+        signal: AbortSignal.timeout(150000)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Enhancement failed. Check the server setup and try again.');
+      this.renderEnhancement(data);
+      if (status) status.textContent = data.status === 'partial'
+        ? 'Analysis ready, with limited evidence or provider availability.'
+        : 'Analysis ready.';
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      if (status) status.textContent = error.name === 'TimeoutError'
+        ? 'Enhancement timed out. Check your connection and try again.'
+        : error.message || 'Enhancement failed. Please try again.';
+    } finally {
+      button.disabled = false;
+      spinner?.classList.add('hidden');
+    }
+  },
+
+  renderEnhancement(data) {
+    const output = this.enhancementOutput;
+    if (!output) return;
+    const addText = (tag, className, value) => {
+      const element = document.createElement(tag);
+      element.className = className;
+      element.textContent = value || '';
+      output.appendChild(element);
+      return element;
+    };
+
+    output.replaceChildren();
+    addText('h3', 'text-lg font-bold text-slate-900', 'Enhancement analysis');
+    addText('p', 'text-xs text-slate-600', `Evidence scope: ${data.coverage || 'local project collection'}. This is not proof of originality.`);
+    addText('p', 'text-sm leading-relaxed text-slate-800', data.overlap_summary);
+    addText('h4', 'mt-4 font-semibold text-slate-900', 'Overlap by dimension');
+
+    const facets = document.createElement('div');
+    facets.className = 'grid grid-cols-1 md:grid-cols-2 gap-3';
+    Object.entries(data.facets || {}).forEach(([name, facet]) => {
+      const card = document.createElement('article');
+      card.className = 'rounded-xl border border-slate-200 p-3';
+      const title = document.createElement('h5');
+      title.className = 'font-semibold capitalize text-slate-900';
+      title.textContent = `${name.replaceAll('_', ' ')} · ${facet.overlap}`;
+      const detail = document.createElement('p');
+      detail.className = 'mt-1 text-sm text-slate-700';
+      detail.textContent = facet.details;
+      card.append(title, detail);
+      facets.appendChild(card);
+    });
+    output.appendChild(facets);
+    addText('h4', 'mt-4 font-semibold text-slate-900', 'Suggested improvements');
+    (data.recommendations || []).forEach((item) => {
+      const card = document.createElement('article');
+      card.className = 'rounded-xl border border-slate-200 p-4 space-y-2';
+      for (const [tag, cls, value] of [
+        ['h5', 'font-semibold text-slate-900', item.title],
+        ['p', 'text-sm text-slate-700', item.description],
+        ['p', 'text-xs text-slate-600', `Implementation: ${item.implementation}`],
+        ['p', 'text-xs text-slate-600', `Tradeoff: ${item.tradeoff}`]
+      ]) {
+        const element = document.createElement(tag);
+        element.className = cls;
+        element.textContent = value || '';
+        card.appendChild(element);
+      }
+      output.appendChild(card);
+    });
+    (data.evidence || []).forEach((source) => {
+      try {
+        const url = new URL(source.url);
+        if (!['http:', 'https:'].includes(url.protocol)) return;
+        const link = document.createElement('a');
+        link.className = 'block text-xs text-indigo-700 underline';
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = `${source.id}: ${source.title}`;
+        output.appendChild(link);
+      } catch (_) { /* Ignore malformed source links. */ }
+    });
+    (data.warnings || []).forEach((warning) => addText('p', 'text-sm text-amber-800', warning));
+    output.classList.remove('hidden');
   },
 
   debounce(fn, delay) {

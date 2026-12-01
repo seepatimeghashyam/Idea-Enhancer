@@ -18,43 +18,34 @@
 
 ---
 
-## 🚀 Quick Start (One-Click)
+## 🚀 Run on macOS (Apple Silicon)
 
-**Double-click `runcommand.cmd`** — it will:
-1. Create virtual environment (`venv/`)
-2. Install all dependencies (including ChromaDB)
-3. Start **Backend API** at `http://localhost:8000`
-4. Start **Frontend** at `http://localhost:5500`
-5. Open `http://localhost:5500` in your browser
-
-> **First run:** Creates `venv/`, installs packages (~30-60 sec). Copies `.env.example` → `.env` — **edit it to add API keys**.
-
----
-
-## 📋 Manual Setup (Alternative)
+Requirements: Python 3.12 and Node.js 20 or newer. With Homebrew:
 
 ```bash
-# 1. Create & activate venv
-python -m venv venv
-call venv\Scripts\activate.bat
-
-# 2. Install dependencies
-pip install -r requirements.txt
-pip install "chromadb>=1.0" --only-binary=chroma-hnswlib
-
-# 3. Configure API keys (copy .env.example to .env and edit)
-copy .env.example .env
-# Edit .env with your keys: GEMINI_API_KEY, GITHUB_TOKEN, etc.
-
-# 4. Start servers (two terminals)
-# Terminal 1: Backend API
-python -m uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
-
-# Terminal 2: Frontend
-python -m http.server 5500
-
-# 5. Open http://localhost:5500
+brew install python@3.12 node
 ```
+
+From the repository folder:
+
+```bash
+chmod +x run_mac.sh
+./run_mac.sh
+```
+
+On first launch, the script creates `.venv`, installs dependencies, and copies `.env.example` to `.env`. Open [http://127.0.0.1:5500](http://127.0.0.1:5500) when both servers start. Stop them with **Ctrl+C**. Add `GEMINI_API_KEY` to `.env` only if you want AI enhancement; local search works without it. Live search requires internet access.
+
+Manual setup:
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+npm ci
+cp .env.example .env
+PATH="$PWD/.venv/bin:$PATH" npm run start:dev
+```
+
+Use the Vite frontend because it proxies API requests to FastAPI. `python -m http.server` serves pages without that API proxy.
 
 ---
 

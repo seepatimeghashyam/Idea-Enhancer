@@ -244,6 +244,8 @@ def create_app(
 ) -> FastAPI:
     """Create an app with an injectable search boundary for tests and integration."""
     live_service = live_search_service or LiveSearchService()
+    hybrid_service: HybridSearchService | None = None
+    hybrid_service_lock = asyncio.Lock()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -587,14 +589,18 @@ def create_app(
             hybrid_config = HybridSearchConfig(
                 innovation_threshold=float(os.getenv("HYBRID_INNOVATION_THRESHOLD", "0.7")),
                 common_query_cache_ttl=int(os.getenv("HYBRID_CACHE_TTL", "3600")),
-                enable_cross_encoder=os.getenv("USE_CROSS_ENCODER", "1").lower() not in {"0", "false", "no"},
+                enable_cross_encoder=os.getenv("USE_CROSS_ENCODER", "0").strip().lower() not in {"0", "false", "no", "off"},
                 enable_citation_expansion=os.getenv("LIVE_CITATION_EXPANSION", "0").lower() not in {"0", "false", "no"},
                 enable_query_expansion=os.getenv("LIVE_QUERY_EXPANSION", "0").lower() not in {"0", "false", "no"}
             )
             
-            hybrid_service = await create_hybrid_search_service()
-            # Override config if needed
+            nonlocal hybrid_service
+            async with hybrid_service_lock:
+                if hybrid_service is None:
+                    hybrid_service = await create_hybrid_search_service()
+            # Keep the service and its query cache alive between requests.
             hybrid_service.config = hybrid_config
+            hybrid_service.analyzer.config = hybrid_config
             
             result = await hybrid_service.search(idea, top_k, mode)
             
