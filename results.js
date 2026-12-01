@@ -14,6 +14,7 @@ const ResultsPage = {
   filteredResults: [],
   enhancerAbortController: null,
   enhancementOutput: null,
+  lastEnhancement: null,
   comparisonModels: ['gemini-1.5-flash', 'openrouter:mistralai/mixtral-8x7b-instruct', 'huggingface:HuggingFaceH4/zephyr-7b-beta'],
   comparisonResults: {},
 
@@ -94,6 +95,7 @@ const ResultsPage = {
     // Enhancer panel and request
     document.getElementById('open-enhancer')?.addEventListener('click', () => this.openEnhancer());
     document.getElementById('enhance-btn')?.addEventListener('click', () => this.runEnhancement());
+    document.getElementById('share-enhancement-btn')?.addEventListener('click', () => this.shareEnhancement());
     document.getElementById('close-enhancer')?.addEventListener('click', () => this.closeEnhancer());
     document.getElementById('close-enhancer-bottom')?.addEventListener('click', () => this.closeEnhancer());
     document.getElementById('enhancer-overlay')?.addEventListener('click', () => this.closeEnhancer());
@@ -744,6 +746,8 @@ const ResultsPage = {
     if (status) status.textContent = 'Retrieving evidence and generating recommendations…';
     this.enhancementOutput?.classList.add('hidden');
     this.enhancementOutput?.replaceChildren();
+    this.lastEnhancement = null;
+    document.getElementById('share-enhancement-btn')?.classList.add('hidden');
 
     try {
       const response = await fetch(`${window.IDEA_ENHANCER_API_BASE_URL}/enhance`, {
@@ -776,6 +780,7 @@ const ResultsPage = {
   renderEnhancement(data) {
     const output = this.enhancementOutput;
     if (!output) return;
+    this.lastEnhancement = data;
     const addText = (tag, className, value) => {
       const element = document.createElement(tag);
       element.className = className;
@@ -837,6 +842,41 @@ const ResultsPage = {
     });
     (data.warnings || []).forEach((warning) => addText('p', 'text-sm text-amber-800', warning));
     output.classList.remove('hidden');
+    document.getElementById('share-enhancement-btn')?.classList.remove('hidden');
+  },
+
+  shareEnhancement() {
+    const data = this.lastEnhancement;
+    if (!data) return;
+
+    const lines = [
+      '*Idea Enhancer — Analysis*',
+      `Idea: ${data.idea || this.currentQuery}`,
+      '',
+      `Summary: ${data.overlap_summary || ''}`
+    ];
+    for (const [name, facet] of Object.entries(data.facets || {})) {
+      lines.push('', `*${name.replaceAll('_', ' ')} — ${facet.overlap}*`, facet.details || '');
+    }
+    (data.recommendations || []).forEach((item, index) => {
+      lines.push('', `*${index + 1}. ${item.title || 'Recommendation'}*`, item.description || '');
+      if (item.implementation) lines.push(`Implementation: ${item.implementation}`);
+      if (item.tradeoff) lines.push(`Tradeoff: ${item.tradeoff}`);
+    });
+    const evidenceLinks = (data.evidence || []).flatMap((source) => {
+      if (!source.url) return [];
+      try {
+        const url = new URL(source.url);
+        return ['http:', 'https:'].includes(url.protocol) ? [`${source.title || source.id}: ${url.href}`] : [];
+      } catch (_) {
+        return [];
+      }
+    });
+    if (evidenceLinks.length) lines.push('', '*Evidence*', ...evidenceLinks);
+
+    let message = lines.join('\n');
+    if (message.length > 4500) message = `${message.slice(0, 4450).trimEnd()}\n\n[Analysis shortened for sharing]`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
   },
 
   debounce(fn, delay) {
