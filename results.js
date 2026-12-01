@@ -303,6 +303,11 @@ const ResultsPage = {
       btn.addEventListener('click', () => this.toggleSave(btn.dataset.id));
     });
 
+    // Share each result directly through WhatsApp.
+    container.querySelectorAll('.share-btn').forEach(btn => {
+      btn.addEventListener('click', () => this.shareResult(Number(btn.dataset.index)));
+    });
+
     // Bind citation expand
     container.querySelectorAll('.citation-btn').forEach(btn => {
       btn.addEventListener('click', () => this.toggleCitations(btn.dataset.id));
@@ -382,6 +387,10 @@ const ResultsPage = {
             </div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
+            <button class="share-btn inline-flex items-center gap-1 px-2 py-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors text-xs font-semibold" data-index="${index}" aria-label="Share ${this.escapeHtml(result.title || 'result')} on WhatsApp" title="Share on WhatsApp">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.8 11.8 0 0 0 12.1 0C5.57 0 .25 5.32.25 11.85c0 2.09.55 4.13 1.6 5.93L0 24l6.4-1.68a11.84 11.84 0 0 0 5.69 1.45h.01c6.53 0 11.85-5.32 11.85-11.85 0-3.17-1.23-6.15-3.43-8.44ZM12.1 21.75h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.8 1 1.02-3.7-.24-.38a9.83 9.83 0 0 1-1.51-5.23c0-5.47 4.46-9.93 9.94-9.93a9.87 9.87 0 0 1 7.04 2.92 9.87 9.87 0 0 1 2.91 7.04c0 5.48-4.45 9.94-9.93 9.94Zm5.45-7.44c-.3-.15-1.77-.87-2.05-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.27-.47-2.42-1.5-.9-.8-1.5-1.78-1.68-2.08-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.08-.8.37-.27.3-1.04 1.02-1.04 2.49s1.07 2.89 1.22 3.09c.15.2 2.1 3.2 5.08 4.49.71.3 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z"/></svg>
+              <span>WhatsApp</span>
+            </button>
             <button class="save-btn p-2 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-amber-500 transition-colors" data-id="${cardId}" aria-label="Save to history">
               <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" /></path></svg>
             </button>
@@ -559,6 +568,25 @@ const ResultsPage = {
   saveResultToHistory(result) {
     // Implementation for saving individual result
     console.log('Save result:', result.title);
+  },
+
+  shareResult(index) {
+    const result = this.filteredResults[index];
+    if (!result) return;
+
+    const title = result.title || 'Idea Enhancer result';
+    const description = (result.abstract || result.description || result.description_excerpt || '').trim();
+    const lines = [`*${title}*`];
+    if (description) lines.push(description.slice(0, 700));
+    if (result.source_url) {
+      try {
+        const sourceUrl = new URL(result.source_url);
+        if (sourceUrl.protocol === 'http:' || sourceUrl.protocol === 'https:') lines.push(sourceUrl.href);
+      } catch (_) { /* Skip malformed source links. */ }
+    }
+
+    const shareUrl = `https://wa.me/?text=${encodeURIComponent(lines.join('\n\n'))}`;
+    window.open(shareUrl, '_blank', 'noopener,noreferrer');
   },
 
   renderModeNotice(data) {
