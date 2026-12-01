@@ -23,7 +23,9 @@ Copy-Item .env.example .env
 
 Set `GEMINI_API_KEY` in the server-side `.env` to enable enhancement. Optionally configure `GEMINI_MODELS` as a comma-separated ordered fallback list. Keep the key out of frontend files and version control.
 
-Start the API and static frontend in separate terminals:
+After Python 3.12 and the requirements are installed, double-click `Run Idea Enhancer.cmd`. It starts the API and frontend if they are not already running, waits until both respond, and opens the app in your browser. Keep the two server windows open while using it. If startup reports missing dependencies, run the setup commands above first.
+
+To start the API and static frontend manually instead, use separate terminals:
 
 ```powershell
 python -m uvicorn src.main:app --reload

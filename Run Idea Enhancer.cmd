@@ -8,41 +8,53 @@ if not exist "%~dp0src\main.py" (
   exit /b 1
 )
 
-set "WINDOWS_PROJECT=%~dp0"
-set "WINDOWS_PROJECT=%WINDOWS_PROJECT:\=/%"
-for /f "delims=" %%I in ('wsl.exe -d Ubuntu -- wslpath -a "%WINDOWS_PROJECT%"') do set "WSL_PROJECT=%%I"
-if not defined WSL_PROJECT (
-  echo Could not translate the project path for WSL.
+set "PYTHON_EXE="
+set "PYTHON_ARGS="
+if exist "%~dp0.venv\Scripts\python.exe" (
+  set "PYTHON_EXE=%~dp0.venv\Scripts\python.exe"
+) else (
+  where py >nul 2>&1
+  if not errorlevel 1 (
+    set "PYTHON_EXE=py"
+    set "PYTHON_ARGS=-3.12"
+  )
+)
+
+if not defined PYTHON_EXE (
+  echo Python 3.12 was not found. Install Python 3.12 or create a .venv in this folder.
   pause
   exit /b 1
 )
 
-set "WSL_HOME="
-for /f "delims=" %%I in ('wsl.exe -d Ubuntu -- printenv HOME') do set "WSL_HOME=%%I"
-if not defined WSL_HOME (
-  echo Could not find the Ubuntu WSL home directory.
-  pause
-  exit /b 1
-)
-
-set "WSL_PYTHON="
-if defined IDEA_ENHANCER_WSL_PYTHON set "WSL_PYTHON=%IDEA_ENHANCER_WSL_PYTHON%"
-if not defined WSL_PYTHON set "WSL_PYTHON=%WSL_HOME%/.venvs/idea-enhancer-py312/bin/python"
-wsl.exe -d Ubuntu -- "%WSL_PYTHON%" -c "import sys; assert sys.version_info[:2] == (3, 12); import fastapi, uvicorn, httpx, chromadb, rank_bm25, sentence_transformers, dotenv, pydantic"
+"%PYTHON_EXE%" %PYTHON_ARGS% -c "import sys; assert sys.version_info[:2] == (3, 12); import fastapi, uvicorn, httpx, chromadb, rank_bm25, sentence_transformers, dotenv, pydantic" >nul 2>&1
 if errorlevel 1 (
-  echo The project requires Python 3.12 with its API and search dependencies.
-  echo Expected environment: %WSL_PYTHON%
-  echo Set IDEA_ENHANCER_WSL_PYTHON to another compatible Python 3.12 executable if needed.
+  echo Python 3.12 or the project dependencies are missing.
+  echo From PowerShell in this folder, run:
+  echo   py -3.12 -m venv .venv
+  echo   .\.venv\Scripts\Activate.ps1
+  echo   python -m pip install -r requirements.txt
   pause
   exit /b 1
 )
 
-start "Idea Enhancer API" wsl.exe -d Ubuntu --cd "%WSL_PROJECT%" -- "%WSL_PYTHON%" -m uvicorn src.main:app --host 127.0.0.1
-start "Idea Enhancer Frontend" wsl.exe -d Ubuntu --cd "%WSL_PROJECT%" -- "%WSL_PYTHON%" -m http.server 5500 --bind 127.0.0.1
+powershell.exe -NoProfile -Command "try { if ((Invoke-RestMethod 'http://127.0.0.1:8000/health' -TimeoutSec 2).status -eq 'ok') { exit 0 } } catch {}; exit 1" >nul 2>&1
+if errorlevel 1 (
+  start "Idea Enhancer API" /D "%~dp0" "%PYTHON_EXE%" %PYTHON_ARGS% -m uvicorn src.main:app --host 127.0.0.1 --port 8000
+)
 
-timeout /t 4 /nobreak >nul
+powershell.exe -NoProfile -Command "try { $page = Invoke-WebRequest 'http://127.0.0.1:5500/index.html' -UseBasicParsing -TimeoutSec 2; if ($page.StatusCode -eq 200 -and $page.Content.Contains('Idea Enhancer')) { exit 0 } } catch {}; exit 1" >nul 2>&1
+if errorlevel 1 (
+  start "Idea Enhancer Frontend" /D "%~dp0" "%PYTHON_EXE%" %PYTHON_ARGS% -m http.server 5500 --bind 127.0.0.1
+)
+
+powershell.exe -NoProfile -Command "$deadline = (Get-Date).AddSeconds(45); do { $api = $false; $web = $false; try { $api = (Invoke-RestMethod 'http://127.0.0.1:8000/health' -TimeoutSec 2).status -eq 'ok' } catch {}; try { $page = Invoke-WebRequest 'http://127.0.0.1:5500/index.html' -UseBasicParsing -TimeoutSec 2; $web = $page.StatusCode -eq 200 -and $page.Content.Contains('Idea Enhancer') } catch {}; if ($api -and $web) { exit 0 }; Start-Sleep -Seconds 1 } while ((Get-Date) -lt $deadline); exit 1" >nul 2>&1
+if errorlevel 1 (
+  echo Idea Enhancer did not start. Check whether ports 8000 and 5500 are already in use.
+  echo Keep this project folder in place and verify Python 3.12 dependencies are installed.
+  pause
+  exit /b 1
+)
+
 start "" "http://localhost:5500"
-echo Idea Enhancer is running. Keep both server windows open while presenting.
-echo Before the presentation, run one live search so the local index is ready.
-echo Close both server windows to stop Idea Enhancer.
-pause
+echo Idea Enhancer is running. Keep the two server windows open while using it.
+exit /b 0
