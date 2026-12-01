@@ -1,14 +1,12 @@
-"""Dependency-injected orchestrator for BM25, optional vector retrieval, and RRF."""
+"""Dependency-injected orchestrator for BM25, vector retrieval, and RRF."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Optional
 
 from src.core.contracts import ProjectRecord, Retriever, SearchMatch
 from src.core.evidence import _evidence_terms, inspect_evidence
 from src.core.fusion import fuse_rankings
-from src.core.reranker import rerank_with_cross_encoder
 
 
 MIN_IDEA_LENGTH = 10
@@ -31,14 +29,13 @@ def validate_search_arguments(idea: str, top_k: int) -> tuple[str, int]:
 
 
 class CoreSearchEngine:
-    """Run BM25 and optional vector retriever, fuse with RRF."""
+    """Run both injected retrievers and enrich their RRF results with records."""
 
     def __init__(
         self,
         records: Sequence[ProjectRecord],
         bm25_retriever: Retriever,
-        vector_retriever: Optional[Retriever] = None,
-        use_cross_encoder: bool = False,
+        vector_retriever: Retriever,
     ) -> None:
         if not records:
             raise ValueError("Core Search requires at least one canonical project record.")
@@ -49,31 +46,17 @@ class CoreSearchEngine:
             self._records[record.project_id] = record
         self._bm25 = bm25_retriever
         self._vector = vector_retriever
-        self._use_cross_encoder = use_cross_encoder
+
+    def close(self) -> None:
+        close = getattr(self._vector, "close", None)
+        if callable(close):
+            close()
 
     def search(self, idea: str, top_k: int = 5) -> list[SearchMatch]:
         query, limit = validate_search_arguments(idea, top_k)
-        # Retrieve more candidates for cross-encoder reranking
-        initial_k = max(limit * 3, 20) if self._use_cross_encoder else limit
-        bm25_hits = self._bm25.search(query, initial_k)
-        
-        # Run vector search only if available
-        if self._vector is not None:
-            vector_hits = self._vector.search(query, initial_k)
-            matches = fuse_rankings(bm25_hits, vector_hits, self._records, initial_k)
-        else:
-            # BM25 only - no vector search, create matches from BM25 hits
-            # Assign pseudo rrf_score based on rank (higher rank = higher score)
-            matches = [
-                type('Match', (), {
-                    'project': self._records[hit.project_id],
-                    'rank': i + 1,
-                    'bm25_rank': i + 1,
-                    'vector_rank': 0,
-                    'rrf_score': 1.0 / (i + 1),  # Pseudo-score based on rank
-                })()
-                for i, hit in enumerate(bm25_hits)
-            ]
+        bm25_hits = self._bm25.search(query, limit)
+        vector_hits = self._vector.search(query, limit)
+        matches = fuse_rankings(bm25_hits, vector_hits, self._records, limit)
 
         query_terms = _evidence_terms(query)
         enriched: list[SearchMatch] = []
@@ -88,11 +71,8 @@ class CoreSearchEngine:
                     rrf_score=match.rrf_score,
                     shared_elements=evidence.shared_elements,
                     verification_status=evidence.verification_status,
+                    bm25_score=match.bm25_score,
+                    vector_similarity=match.vector_similarity,
                 )
             )
-
-        # Cross-encoder reranking for better precision
-        if self._use_cross_encoder and enriched:
-            enriched = rerank_with_cross_encoder(query, enriched, top_k)
-
         return enriched

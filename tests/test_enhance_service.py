@@ -5,7 +5,7 @@ import asyncio
 
 import pytest
 
-from src.enhance.contracts import EnhanceRequest
+from src.enhance.contracts import EnhanceEvidenceRequest, EnhanceRequest
 from src.enhance.provider import GeminiProvider, ProviderBadOutput, ProviderUnavailable
 from src.enhance.service import EnhanceService
 from src.search_gateway import SearchOutcome
@@ -152,10 +152,22 @@ async def _generate_with_client(provider, client):
         return await provider.generate("test prompt")
 
 
-def test_enhance_route_uses_server_search_and_injected_provider():
+def test_enhance_route_uses_submitted_evidence_and_injected_provider():
     local = LocalSearch()
-    app = create_app(search_gateway=local, live_search_service=LiveSearch(), enhance_provider=FakeProvider(payload()))
-    response = TestClient(app).post("/enhance", json={"idea": "Build an agricultural sensor platform", "scope": "local"})
+    provider = FakeProvider(payload())
+    service = EnhanceService(local, LiveSearch(), provider)
+    app = create_app(search_gateway=local, live_search_service=LiveSearch(), enhance_service=service)
+    response = TestClient(app).post("/enhance", json={
+        "idea": "Build an agricultural sensor platform",
+        "evidence": [{
+            "id": "local:p1",
+            "title": "Crop sensor",
+            "description": "Uses soil sensors.",
+            "url": "https://example.org/p1",
+            "source": "Local collection",
+            "rank": 1,
+        }],
+    })
     assert response.status_code == 200
     assert response.json()["evidence"][0]["id"] == "local:p1"
-    assert local.calls == [("Build an agricultural sensor platform", 5)]
+    assert local.calls == []

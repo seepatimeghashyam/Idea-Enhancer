@@ -8,7 +8,15 @@ from unittest.mock import patch
 import httpx
 import pytest
 
-from src.enhance.provider import GeminiProvider, ProviderBadOutput, ProviderUnavailable, parse_model_list
+from src.enhance.provider import (
+    DEFAULT_MODEL_CHAIN,
+    GeminiProvider,
+    ProviderBadOutput,
+    ProviderConfigurationError,
+    ProviderUnavailable,
+    parse_model_list,
+)
+from src.enhance.usage import GeminiUsageStore
 
 REQ = httpx.Request("POST", "https://example.invalid")
 GOOD = {"overlap_summary": "ok"}
@@ -43,9 +51,9 @@ class FakeClient:
         return items.pop(0) if len(items) > 1 else items[0]
 
 
-def run(provider, client):
+def run(provider, client, preferred_model=None):
     with patch("httpx.AsyncClient", return_value=client):
-        return asyncio.run(provider.generate("prompt"))
+        return asyncio.run(provider.generate("prompt", preferred_model=preferred_model))
 
 
 def make(*models):
@@ -112,3 +120,44 @@ def test_model_list_parsing_and_env(monkeypatch):
     monkeypatch.setenv("GEMINI_MODEL", "mine")
     chain = GeminiProvider(api_key="k").models
     assert chain[0] == "mine" and len(chain) > 1
+
+
+def test_default_model_chain_uses_the_available_gemini_models():
+    assert DEFAULT_MODEL_CHAIN == (
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+    )
+
+
+def test_fallback_counts_api_attempts_and_answer_by_model(tmp_path):
+    usage = GeminiUsageStore(tmp_path / "usage.sqlite3")
+    client = FakeClient({"a": [err(429)], "b": [ok()]})
+    provider = GeminiProvider(api_key="k", models=["a", "b"], usage_store=usage)
+
+    run(provider, client)
+
+    assert usage.counts(("a", "b")) == {
+        "a": {"model": "a", "requests": 1, "answers": 0, "failures": 1},
+        "b": {"model": "b", "requests": 1, "answers": 1, "failures": 0},
+    }
+
+
+def test_preferred_model_is_tried_before_remaining_configured_models(tmp_path):
+    usage = GeminiUsageStore(tmp_path / "usage.sqlite3")
+    client = FakeClient({"a": [ok()], "b": [ok()]})
+    provider = GeminiProvider(api_key="k", models=["a", "b"], usage_store=usage)
+
+    run(provider, client, preferred_model="b")
+
+    assert [model for model, _ in client.calls] == ["b"]
+
+
+def test_shared_api_key_error_does_not_try_fallback_model():
+    client = FakeClient({"a": [err(403)], "b": [ok()]})
+    provider = make("a", "b")
+
+    with pytest.raises(ProviderConfigurationError):
+        run(provider, client)
+
+    assert [model for model, _ in client.calls] == ["a"]

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import threading
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 from src.core.contracts import ProjectRecord
@@ -28,6 +30,16 @@ def configure_search_engine(engine: CoreSearchEngine | None) -> None:
     _configured_engine = engine
 
 
+def close_search_engine() -> None:
+    """Release the cached engine's persistent vector client during shutdown."""
+    global _cached_engine
+    with _engine_lock:
+        engine = _cached_engine
+        _cached_engine = None
+    if engine is not None:
+        engine.close()
+
+
 def _make_default_engine(records: Sequence[ProjectRecord]) -> CoreSearchEngine:
     """Import contributor-owned retrievers only when a real search is requested.
 
@@ -36,7 +48,6 @@ def _make_default_engine(records: Sequence[ProjectRecord]) -> CoreSearchEngine:
     The vector module is responsible for lazy model initialization and reporting
     a missing/unbuilt ChromaDB index during construction or search.
     """
-    import os
 
     try:
         from src.core.bm25_retriever import BM25Retriever
@@ -46,12 +57,8 @@ def _make_default_engine(records: Sequence[ProjectRecord]) -> CoreSearchEngine:
             "Core Search retrievers are not installed yet; BM25 and vector retriever modules are required."
         ) from error
 
-    use_cross_encoder = os.getenv("USE_CROSS_ENCODER", "0").strip().lower() not in {"0", "false", "no", "off"}
-    use_vector = os.getenv("USE_VECTOR_SEARCH", "0").strip().lower() not in {"0", "false", "no", "off"}
-
     try:
-        vector_retriever = VectorRetriever(records) if use_vector else None
-        return CoreSearchEngine(records, BM25Retriever(records), vector_retriever, use_cross_encoder=use_cross_encoder)
+        return CoreSearchEngine(records, BM25Retriever(records), VectorRetriever(records))
     except CoreSearchUnavailable:
         raise
     except Exception as error:
@@ -72,7 +79,14 @@ def _get_engine() -> CoreSearchEngine:
         if _cached_engine is not None:
             return _cached_engine
         try:
-            records = load_project_records(CANONICAL_DATASET_PATH)
+            try:
+                from dotenv import load_dotenv
+
+                load_dotenv()
+            except ImportError:
+                pass
+            dataset_path = os.getenv("IDEA_ENHANCER_DATASET", "").strip()
+            records = load_project_records(Path(dataset_path) if dataset_path else CANONICAL_DATASET_PATH)
             _cached_engine = _make_default_engine(records)
         except (DatasetLoadError, CoreSearchUnavailable) as error:
             raise CoreSearchUnavailable(str(error)) from error
@@ -108,6 +122,8 @@ def search_projects(idea: str, top_k: int = 5) -> list[dict[str, Any]]:
             "bm25_rank": match.bm25_rank,
             "vector_rank": match.vector_rank,
             "rrf_score": match.rrf_score,
+            "bm25_score": match.bm25_score,
+            "vector_similarity": match.vector_similarity,
             "shared_elements": list(match.shared_elements),
             "verification_status": match.verification_status,
         }

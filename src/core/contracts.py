@@ -29,6 +29,7 @@ class RetrievalHit:
 
     project_id: str
     rank: int
+    score: float | None = None
 
 
 class Retriever(Protocol):
@@ -49,6 +50,8 @@ class SearchMatch:
     rrf_score: float
     shared_elements: list[str]
     verification_status: VerificationStatus
+    bm25_score: float | None = None
+    vector_similarity: float | None = None
 
 
 def build_search_text(record: ProjectRecord) -> str:

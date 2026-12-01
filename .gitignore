@@ -216,8 +216,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-# ChromaDB local storage
+# Local search index and model usage counters
 chroma_db/
+data/gemini_usage.sqlite3
+data/gemini_usage.sqlite3-journal
 
 # Node.js / Vite
 node_modules/

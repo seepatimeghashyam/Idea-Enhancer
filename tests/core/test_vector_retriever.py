@@ -269,35 +269,48 @@ class VectorRetrieverTests(unittest.TestCase):
         all_ids = [h.project_id for h in hits_v2]
         self.assertNotIn("OLD_1", all_ids)
 
-    def test_unchanged_persistent_collection_is_reused_without_reembedding(self) -> None:
+    def test_unchanged_persistent_index_is_reused_without_reembedding(self) -> None:
         base_embedder = self.fake_embedder
 
         class CountingEmbedder:
-            def __init__(self):
+            def __init__(self) -> None:
                 self.calls = 0
 
-            def encode(self, texts):
+            def encode(self, texts: str | list[str]) -> Any:
                 self.calls += 1
                 return base_embedder.encode(texts)
 
         client = self._make_ephemeral_client()
         embedder = CountingEmbedder()
-        records = [make_record("PERSIST-1", title="Agriculture Sensor")]
-
+        records = [make_record("REUSE-1", title="Agriculture sensor")]
         self.VectorRetriever(records, embedder=embedder, chroma_client=client, collection_name="test_reuse")
-        self.assertEqual(embedder.calls, 1)
 
-        reused = self.VectorRetriever(records, embedder=embedder, chroma_client=client, collection_name="test_reuse")
+        reused = self.VectorRetriever(
+            records,
+            embedder=embedder,
+            chroma_client=client,
+            collection_name="test_reuse",
+        )
+
         self.assertTrue(reused._is_indexed)
         self.assertEqual(embedder.calls, 1)
 
-    def test_persistent_collection_rebuilds_when_dataset_changes(self) -> None:
+    def test_persistent_index_rebuilds_when_dataset_changes(self) -> None:
         client = self._make_ephemeral_client()
-        records_v1 = [make_record("OLD", title="Old agriculture record")]
-        self.VectorRetriever(records_v1, embedder=self.fake_embedder, chroma_client=client, collection_name="test_dataset_change")
+        self.VectorRetriever(
+            [make_record("OLD", title="Old agriculture record")],
+            embedder=self.fake_embedder,
+            chroma_client=client,
+            collection_name="test_dataset_change",
+        )
 
-        records_v2 = [make_record("NEW", title="New robotics record")]
-        retriever = self.VectorRetriever(records_v2, embedder=self.fake_embedder, chroma_client=client, collection_name="test_dataset_change")
+        retriever = self.VectorRetriever(
+            [make_record("NEW", title="New robotics record")],
+            embedder=self.fake_embedder,
+            chroma_client=client,
+            collection_name="test_dataset_change",
+        )
+
         hits = retriever.search("robotics", top_k=5)
 
         self.assertEqual([hit.project_id for hit in hits], ["NEW"])

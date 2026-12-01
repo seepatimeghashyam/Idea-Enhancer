@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import os
 import sys
 from collections.abc import Sequence
@@ -82,15 +83,22 @@ class VectorRetriever:
             self.build_index()
 
     def close(self) -> None:
-        """Release a Chroma client owned by this retriever, if one was opened."""
+        """Release an owned persistent client when the application shuts down."""
         client = self._chroma_client
         self._collection = None
-        self._chroma_client = None
         self._is_indexed = False
         if self._owns_chroma_client and client is not None:
+            self._chroma_client = None
             close = getattr(client, "close", None)
             if callable(close):
                 close()
+                return
+            system = getattr(client, "_system", None)
+            stop = getattr(system, "stop", None)
+            if callable(stop):
+                stop()
+                return
+            raise RuntimeError("The persistent vector client does not expose a shutdown method.")
 
     def _get_embedder(self) -> Any:
         if self._embedder is not None:
@@ -129,54 +137,20 @@ class VectorRetriever:
     def _index_signature(self, texts: list[str]) -> tuple[str, str]:
         _load_environment()
         model_name = os.getenv("EMBEDDING_MODEL", DEFAULT_MODEL_NAME).strip() or DEFAULT_MODEL_NAME
-        record_texts = sorted(zip((record.project_id for record in self._records), texts))
-        serialized = json.dumps(
-            {"model": model_name, "records": record_texts},
+        records = sorted(zip((record.project_id for record in self._records), texts))
+        payload = json.dumps(
+            {"model": model_name, "records": records},
             ensure_ascii=False,
             separators=(",", ":"),
         )
-        return model_name, hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+        return model_name, hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
-    def _existing_index_matches(
-        self,
-        collection: Any,
-        texts: list[str],
-        model_name: str,
-        signature: str,
-    ) -> bool:
-        """Check persisted index provenance, verifying legacy collections by content."""
-        try:
-            if collection.count() != len(self._records):
-                return False
-            metadata = getattr(collection, "metadata", None) or {}
-            if metadata.get("dataset_sha256") == signature and metadata.get("embedding_model") == model_name:
-                return True
-
-            # Collections created before signatures were added are accepted only
-            # after checking every id, document, and stored embedding.
-            stored = collection.get(include=["documents", "embeddings"])
-            stored_ids = stored.get("ids") or []
-            stored_documents = stored.get("documents") or []
-            stored_embeddings = stored.get("embeddings")
-            if (
-                len(stored_ids) != len(self._records)
-                or len(stored_documents) != len(self._records)
-                or stored_embeddings is None
-                or len(stored_embeddings) != len(self._records)
-                or any(embedding is None for embedding in stored_embeddings)
-            ):
-                return False
-            expected = dict(zip((record.project_id for record in self._records), texts))
-            if dict(zip(stored_ids, stored_documents)) != expected:
-                return False
-
-            return True
-        except Exception as error:
-            logger.debug("Existing Chroma collection could not be validated: %s", error)
-            return False
+    @staticmethod
+    def _get_collection_name(collection: Any) -> str | None:
+        return collection if isinstance(collection, str) else getattr(collection, "name", None)
 
     def build_index(self, force: bool = False) -> None:
-        """Reuse an unchanged persisted index, otherwise build from canonical records."""
+        """Reuse an unchanged persisted collection, otherwise rebuild its vectors."""
         if not self._records:
             self._is_indexed = True
             return
@@ -191,24 +165,33 @@ class VectorRetriever:
             "embedding_model": model_name,
         }
 
-        if not force:
-            try:
+        existing = None
+        list_collections = getattr(client, "list_collections", None)
+        if callable(list_collections):
+            names = {
+                name
+                for name in (self._get_collection_name(item) for item in list_collections())
+                if isinstance(name, str)
+            }
+            if self._collection_name in names:
                 existing = client.get_collection(self._collection_name)
-            except Exception:
-                existing = None
-            if existing is not None and self._existing_index_matches(existing, texts, model_name, signature):
-                self._collection = existing
-                self._is_indexed = True
-                logger.info("Reusing validated Chroma collection '%s'.", self._collection_name)
-                return
+                existing_metadata = getattr(existing, "metadata", None) or {}
+                if (
+                    not force
+                    and existing_metadata.get("dataset_sha256") == signature
+                    and existing_metadata.get("embedding_model") == model_name
+                    and existing.count() == len(self._records)
+                ):
+                    self._collection = existing
+                    self._is_indexed = True
+                    logger.info("Reusing validated Chroma collection '%s'.", self._collection_name)
+                    return
 
         embedder = self._get_embedder()
 
         try:
-            try:
+            if existing is not None:
                 client.delete_collection(self._collection_name)
-            except Exception:
-                pass
             self._collection = client.create_collection(
                 name=self._collection_name,
                 metadata=metadata,
@@ -288,6 +271,7 @@ class VectorRetriever:
             results = self._collection.query(
                 query_embeddings=[query_vector],
                 n_results=limit,
+                include=["distances"],
             )
         except Exception as err:
             raise VectorIndexUnavailableError(f"Query execution failed in vector search: {err}") from err
@@ -295,14 +279,25 @@ class VectorRetriever:
         raw_ids: list[str] = []
         if results and "ids" in results and results["ids"] and len(results["ids"]) > 0:
             raw_ids = results["ids"][0]
+        raw_distances: list[Any] = []
+        if results and "distances" in results and results["distances"] and len(results["distances"]) > 0:
+            raw_distances = results["distances"][0]
 
         hits: list[RetrievalHit] = []
         seen_ids: set[str] = set()
         rank = 1
-        for pid in raw_ids:
+        for index, pid in enumerate(raw_ids):
             if pid in self._records_map and pid not in seen_ids:
                 seen_ids.add(pid)
-                hits.append(RetrievalHit(project_id=pid, rank=rank))
+                distance = raw_distances[index] if index < len(raw_distances) else None
+                similarity = (
+                    1.0 - float(distance)
+                    if isinstance(distance, (int, float))
+                    and not isinstance(distance, bool)
+                    and math.isfinite(distance)
+                    else None
+                )
+                hits.append(RetrievalHit(project_id=pid, rank=rank, score=similarity))
                 rank += 1
                 if len(hits) >= top_k:
                     break

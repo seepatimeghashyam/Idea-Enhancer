@@ -30,6 +30,7 @@ def test_public_facade_returns_canonical_api_formatter_fields_without_fabricated
     assert set(matches[0]) == {
         "project_id", "title", "abstract", "tech_stack", "source_type", "source_url", "year", "domain",
         "rank", "bm25_rank", "vector_rank", "rrf_score", "shared_elements", "verification_status",
+        "bm25_score", "vector_similarity",
     }
     assert matches[0]["abstract"].startswith("MOCK ONLY:")
     assert matches[0]["source_url"] is None

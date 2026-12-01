@@ -2,47 +2,90 @@
 setlocal
 cd /d "%~dp0"
 
-if not exist "%~dp0src\main.py" (
-  echo This launcher must stay in the Idea Enhancer project folder.
-  pause
-  exit /b 1
+set "PYTHON_EXE="
+set "PYTHON_DIR="
+if exist "%~dp0.venv\Scripts\python.exe" (
+  set "PYTHON_EXE=%~dp0.venv\Scripts\python.exe"
+  set "PYTHON_DIR=%~dp0.venv\Scripts"
+  goto check_python
+)
+if exist "%~dp0venv\Scripts\python.exe" (
+  set "PYTHON_EXE=%~dp0venv\Scripts\python.exe"
+  set "PYTHON_DIR=%~dp0venv\Scripts"
+  goto check_python
 )
 
-set "WINDOWS_PROJECT=%~dp0"
-set "WINDOWS_PROJECT=%WINDOWS_PROJECT:\=/%"
-for /f "delims=" %%I in ('wsl.exe -d Ubuntu -- wslpath -a "%WINDOWS_PROJECT%"') do set "WSL_PROJECT=%%I"
-if not defined WSL_PROJECT (
-  echo Could not translate the project path for WSL.
-  pause
-  exit /b 1
+where py >nul 2>nul
+if not errorlevel 1 (
+  py -3.12 -m venv "%~dp0.venv"
+  if errorlevel 1 goto python_setup_error
+  set "PYTHON_EXE=%~dp0.venv\Scripts\python.exe"
+  set "PYTHON_DIR=%~dp0.venv\Scripts"
+  goto check_python
 )
 
-set "WSL_HOME="
-for /f "delims=" %%I in ('wsl.exe -d Ubuntu -- printenv HOME') do set "WSL_HOME=%%I"
-if not defined WSL_HOME (
-  echo Could not find the Ubuntu WSL home directory.
-  pause
-  exit /b 1
-)
+where python >nul 2>nul
+if errorlevel 1 goto python_missing
+python -c "import sys; assert sys.version_info[:2] == (3, 12)" >nul 2>nul
+if errorlevel 1 goto python_missing
+python -m venv "%~dp0.venv"
+if errorlevel 1 goto python_setup_error
+set "PYTHON_EXE=%~dp0.venv\Scripts\python.exe"
+set "PYTHON_DIR=%~dp0.venv\Scripts"
 
-set "WSL_PYTHON="
-if defined IDEA_ENHANCER_WSL_PYTHON set "WSL_PYTHON=%IDEA_ENHANCER_WSL_PYTHON%"
-if not defined WSL_PYTHON set "WSL_PYTHON=%WSL_HOME%/.venvs/idea-enhancer-py312/bin/python"
-wsl.exe -d Ubuntu -- "%WSL_PYTHON%" -c "import sys; assert sys.version_info[:2] == (3, 12); import fastapi, uvicorn, httpx, chromadb, rank_bm25, sentence_transformers, dotenv, pydantic"
+:check_python
+"%PYTHON_EXE%" -c "import sys; assert sys.version_info[:2] == (3, 12)" >nul 2>nul
+if errorlevel 1 goto python_missing
+"%PYTHON_EXE%" -c "import fastapi, uvicorn, httpx, chromadb, rank_bm25, sentence_transformers, dotenv, pydantic" >nul 2>nul
 if errorlevel 1 (
-  echo The project requires Python 3.12 with its API and search dependencies.
-  echo Expected environment: %WSL_PYTHON%
-  echo Set IDEA_ENHANCER_WSL_PYTHON to another compatible Python 3.12 executable if needed.
-  pause
-  exit /b 1
+  echo Installing the Python dependencies required by Idea Enhancer...
+  "%PYTHON_EXE%" -m pip install -r requirements.txt
+  if errorlevel 1 goto dependency_error
 )
 
-start "Idea Enhancer API" wsl.exe -d Ubuntu --cd "%WSL_PROJECT%" -- "%WSL_PYTHON%" -m uvicorn src.main:app --host 127.0.0.1
-start "Idea Enhancer Frontend" wsl.exe -d Ubuntu --cd "%WSL_PROJECT%" -- "%WSL_PYTHON%" -m http.server 5500 --bind 127.0.0.1
+where npm >nul 2>nul
+if errorlevel 1 goto node_missing
+node -e "process.exit(Number(process.versions.node.split('.')[0]) < 20 ? 1 : 0)" >nul 2>nul
+if errorlevel 1 goto node_missing
+if not exist "%~dp0node_modules\vite\bin\vite.js" (
+  echo Installing the frontend dependencies required by Idea Enhancer...
+  call npm ci
+  if errorlevel 1 goto dependency_error
+)
 
-timeout /t 4 /nobreak >nul
-start "" "http://localhost:5500"
-echo Idea Enhancer is running. Keep both server windows open while presenting.
-echo Before the presentation, run one live search so the local index is ready.
-echo Close both server windows to stop Idea Enhancer.
+if not exist "%~dp0.env" (
+  copy "%~dp0.env.example" "%~dp0.env" >nul
+  if errorlevel 1 goto env_error
+  echo Created .env from .env.example. Add a Gemini key to enable enhancement.
+)
+
+echo Starting the API and Vite frontend. Keep the opened server window running.
+start "Idea Enhancer API and Frontend" /D "%~dp0" cmd /k "set ""PATH=%PYTHON_DIR%;%PATH%"" && npm run start:dev"
+timeout /t 5 /nobreak >nul
+start "" "http://127.0.0.1:5500"
+exit /b 0
+
+:python_missing
+echo Python 3.12 is required. Install it or create a Python 3.12 .venv in this folder.
 pause
+exit /b 1
+
+:python_setup_error
+echo Could not create the Python virtual environment.
+pause
+exit /b 1
+
+:node_missing
+echo Node.js 20 or newer with npm is required. Install it, then run this file again.
+pause
+exit /b 1
+
+:dependency_error
+echo Dependency installation failed. Review the error above and try again.
+pause
+exit /b 1
+
+:env_error
+echo Could not create .env from .env.example.
+pause
+exit /b 1

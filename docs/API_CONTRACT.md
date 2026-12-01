@@ -1,309 +1,184 @@
-# Idea Enhancer — API Contract
+# Idea Enhancer API Contract
 
-This document defines the approved HTTP API contract for Idea Enhancer V1. All modules (frontend, API, core search) must use these definitions. Do not change request/response fields, route names, or error formats without a Decision Request and project-owner approval.
+The frontend talks to the local FastAPI service through the Vite development proxy. The public API in this release consists of liveness, local search, live search, and Gemini enhancement routes.
 
-> **Implementation status (2026-11-04):** `POST /search` remains the historical local-dataset contract below. The independent MVP adds `POST /live-search` for OpenAlex and GitHub candidate discovery; its separate response semantics are documented below. External provider use still requires live network access. `POST /enhance` remains deferred.
+## Conventions
 
----
-
-## General Conventions
-
-### Base URL
-
-The API server runs locally during development. The frontend API adapter should use a configurable base URL, defaulting to `http://localhost:8000`.
-
-### Content type
-
-All requests and responses use `Content-Type: application/json`.
-
-### Error convention
-
-All error responses use a consistent envelope:
+- Requests and responses use JSON.
+- Error responses use:
 
 ```json
 {
   "status": "error",
-  "error_code": "DESCRIPTIVE_ERROR_CODE",
-  "message": "Human-readable description of what went wrong.",
+  "error_code": "ERROR_CODE",
+  "message": "A user-safe explanation.",
   "details": null
 }
 ```
 
-- `error_code`: machine-readable string (e.g., `VALIDATION_ERROR`, `SEARCH_FAILED`, `INTERNAL_ERROR`).
-- `message`: human-readable explanation safe to display to the user.
-- `details`: optional object with additional context (e.g., field-level validation errors). `null` when not applicable.
+- Search ideas are trimmed and must contain 10–2,000 characters.
+- `top_k` defaults to 5 and is bounded to 1–20 for search routes.
+- RRF scores and semantic similarity values are ranking signals, not percentages or probabilities.
 
-### HTTP status codes
+## `GET /health`
 
-| Code | Meaning | When used |
-|---|---|---|
-| 200 | Success | Successful search or enhancement |
-| 422 | Validation Error | Missing/invalid request fields |
-| 500 | Internal Server Error | Unexpected server failure |
-| 503 | Service Unavailable | Search index not ready or dependency failure; response message is generic and diagnostics stay in server logs |
-
-Unavailable responses use a generic client-safe message; the API logs the underlying initialization reason:
-
-```json
-{
-  "status": "error",
-  "error_code": "SEARCH_UNAVAILABLE",
-  "message": "Search is temporarily unavailable. Please try again shortly.",
-  "details": null
-}
-```
-
----
-
-## `GET /health` — Process liveness
-
-Returns `200` with `{"status":"ok"}` while the FastAPI process is serving requests. This liveness response does not contact OpenAlex or GitHub and does not verify the offline index or embedding model. No readiness endpoint is provided; do not interpret `/health` as proof that search dependencies are warm or available.
+Returns `200 {"status":"ok"}` when the API process is serving requests. This is a liveness check only; it does not prove that the local index, embedding model, Gemini, or external providers are available.
 
 ## `POST /search`
 
-Search the indexed project database for ideas related to the submitted text.
+Searches the canonical local CSV using BM25 and vector retrieval, then fuses the results with Reciprocal Rank Fusion.
 
 ### Request
 
 ```json
 {
-  "idea": "An IoT-based crop disease detection system using Raspberry Pi and CNNs",
+  "idea": "A low-cost wearable that detects heat stress in outdoor workers",
   "top_k": 5
 }
 ```
 
-| Field | Type | Required | Constraints | Default |
-|---|---|---|---|---|
-| `idea` | string | yes | Non-empty after trimming; minimum 10 characters; maximum 2000 characters | — |
-| `top_k` | integer | no | Minimum 1, maximum 20 | 5 |
+`idea` is required. `top_k` is optional; out-of-range integer values are clamped and reported in `warnings`. Invalid body shapes return HTTP 422.
 
-#### Validation rules
-
-- `idea` must be a non-empty string after leading/trailing whitespace is trimmed.
-- If `idea` is shorter than 10 characters (after trimming), return 422 with `error_code: "VALIDATION_ERROR"`.
-- If `idea` exceeds 2000 characters (after trimming), return 422 with `error_code: "VALIDATION_ERROR"`.
-- If `top_k` is provided but outside the allowed range, clamp it to the nearest bound (1 or 20) and include a warning in the response.
-- If `idea` is missing or not a string, return 422.
-
-### Success Response (200)
+### Success response
 
 ```json
 {
   "status": "success",
-  "query": "An IoT-based crop disease detection system using Raspberry Pi and CNNs",
-  "result_count": 2,
+  "query": "A low-cost wearable that detects heat stress in outdoor workers",
+  "result_count": 1,
   "matches": [
     {
-      "project_id": "rvce_042",
-      "title": "Smart Crop Monitoring System",
-      "description_excerpt": "Text excerpt from the actual indexed abstract field",
+      "project_id": "record-id",
+      "title": "Example record title",
+      "description_excerpt": "Record description",
       "source_type": "institutional_project",
       "source_url": null,
-      "year": 2024,
-      "domain": "IoT/Agriculture",
-      "technologies": ["Raspberry Pi", "CNN", "Python"],
+      "year": null,
+      "domain": null,
+      "technologies": null,
       "rank": 1,
       "bm25_rank": 1,
-      "vector_rank": 3,
-      "rrf_score": 0.0323,
-      "shared_elements": ["Raspberry Pi", "crop monitoring", "CNN"],
-      "verification_status": "checked"
-    },
-    {
-      "project_id": "global_107",
-      "title": "Plant Disease Detection Using Deep Learning",
-      "description_excerpt": "Text excerpt from the actual indexed abstract field",
-      "source_type": "open_source_repository",
-      "source_url": "https://example.com/record",
-      "year": 2023,
-      "domain": "AI/Agriculture",
-      "technologies": ["CNN", "TensorFlow", "Python"],
-      "rank": 2,
-      "bm25_rank": 4,
-      "vector_rank": 1,
-      "rrf_score": 0.0298,
-      "shared_elements": ["disease detection", "CNN"],
+      "vector_rank": 2,
+      "rrf_score": 0.032,
+      "bm25_score": null,
+      "vector_similarity": null,
+      "shared_elements": ["wearable", "heat"],
       "verification_status": "checked"
     }
   ],
   "message": null,
-  "warnings": []
-}
-```
-
-> **Note:** All values above are illustrative examples. Project IDs, titles, excerpts, and URLs do not reference real records. The implemented API must return data from the actual indexed dataset.
-
-### Response field definitions
-
-| Field | Type | Description |
-|---|---|---|
-| `status` | string | Always `"success"` for 200 responses. |
-| `query` | string | The submitted idea text (trimmed). |
-| `result_count` | integer | Number of matches returned (0 to `top_k`). |
-| `matches` | array | Ordered list of match objects, best rank first. Empty array if no matches found. |
-| `message` | string or null | Optional message (e.g., informational notes). `null` when not applicable. |
-| `warnings` | array of strings | Any non-fatal warnings (e.g., `top_k` was clamped). Empty array when none. |
-
-### Match object fields
-
-| Field | Type | Source | Description |
-|---|---|---|---|
-| `project_id` | string | dataset `project_id` | Stable unique identifier from the canonical dataset. |
-| `title` | string | dataset `title` | Project title from the indexed record. |
-| `description_excerpt` | string | dataset `abstract` | Excerpt from the project's abstract. This is a transformation of the dataset's `abstract` field — it may be truncated for display. |
-| source_type | string | dataset source_type | Provenance label, such as institutional_project, open_source_repository, or research_paper. |
-| `source_url` | string or null | dataset `source_url` | URL to the original source record. `null` when not available. |
-| `year` | integer or null | dataset `year` | Project year from the indexed record. `null` when not available. |
-| `domain` | string or null | dataset `domain` | Project domain or category. `null` when not available. |
-| `technologies` | array of strings or null | dataset `tech_stack` | Parsed from the comma-separated `tech_stack` field. `null` when not available. |
-| `rank` | integer | computed | Final position in the fused result list (1-based). |
-| `bm25_rank` | integer or null | computed | Position in the BM25 result list (1-based). `null` if this result was not in the BM25 top results. |
-| `vector_rank` | integer or null | computed | Position in the ChromaDB vector result list (1-based). `null` if this result was not in the vector top results. |
-| `rrf_score` | number | computed | Reciprocal Rank Fusion score. **This is a ranking-fusion value, not a similarity percentage.** See [Scoring Semantics](#scoring-semantics). |
-| shared_elements | array of strings | computed | Exact lexical terms found in common between the query and the record's title, abstract, technology stack, or domain. This is not a semantic relevance score. |
-| verification_status | string | computed | Result of the lexical overlap check only: checked (one or more shared terms found), insufficient (the check found none), or unchecked (no check was performed). It does not mean the linked source was independently verified. |
-
-### Dataset-to-API field mapping
-
-| Dataset column | API response field | Transformation |
-|---|---|---|
-| `project_id` | `project_id` | Direct pass-through |
-| `title` | `title` | Direct pass-through |
-| `abstract` | `description_excerpt` | May be truncated for display |
-| `tech_stack` | `technologies` | Split comma-separated string into array; `null` if empty |
-| `domain` | `domain` | Direct pass-through; `null` if empty |
-| `source_type` | `source_type` | Direct pass-through |
-| `source_url` | `source_url` | Direct pass-through; `null` if empty |
-| `year` | `year` | Direct pass-through; `null` if empty |
-
-### No matches response (200)
-
-When the retrievers return no candidates, the API returns a success response with an empty matches array. This describes the current search output; it is not a relevance-threshold decision:
-
-```json
-{
-  "status": "success",
-  "query": "A quantum teleportation device for household pets",
-  "result_count": 0,
-  "matches": [],
-  "message": "No records were returned from the current search.",
-  "warnings": []
-}
-```
-
-> **Important:** The absence of matches does not prove the idea is original or that no similar record exists in the indexed sources. The system has no calibrated relevance cutoff for deciding that a nearest result is “close.”
-
-### Validation error response (422)
-
-```json
-{
-  "status": "error",
-  "error_code": "VALIDATION_ERROR",
-  "message": "The 'idea' field must contain at least 10 characters.",
-  "details": {
-    "field": "idea",
-    "constraint": "min_length",
-    "min_length": 10,
-    "actual_length": 3
+  "warnings": [],
+  "idea_assessment": {
+    "word_count": 11,
+    "content_term_count": 6,
+    "specificity": "sufficient",
+    "suggestion": null
+  },
+  "routing": {
+    "search_online": true,
+    "reason": "no_local_match",
+    "local_confidence": "weak"
   }
 }
 ```
 
-### Server error response (500)
+The record values above are illustrative. `bm25_score` and `vector_similarity` can be `null`; they are not normalized to the same scale. The router returns `search_online`, a reason, and a coarse local-confidence label. This metadata guides Hybrid mode but does not measure originality.
+
+If there are no returned records, the route still returns HTTP 200 with an empty `matches` array and a message that no records were returned from the current search. This is not a claim that similar work does not exist.
+
+## `POST /live-search`
+
+Queries OpenAlex, GitHub, Crossref, and arXiv concurrently, then ranks a bounded set of normalized candidates. It never substitutes the local CSV for unavailable providers.
+
+### Request
+
+Uses the same request shape and bounds as `POST /search`.
+
+### Success response
+
+The response contains `status`, `search_state`, `query`, `result_count`, `matches`, `message`, `providers`, `ranking_mode`, `warnings`, and `recurring_evidence`.
+
+- `search_state` distinguishes `complete`, `partial`, `degraded`, and `no_candidates`.
+- Each `providers` entry reports its state, candidate count, and any safe error details.
+- `ranking_mode` indicates whether hybrid BM25/dense ranking ran, BM25-only fallback was used, or ranking was not run.
+- Each match keeps provider identity, source URL, available metadata, provider discovery rank, BM25/dense/fused ranks, and text-derived evidence separate.
+- `semantic_similarity` and `rrf_score` are raw ranking signals, not probabilities.
+
+If all configured providers are unavailable, the route returns HTTP 503 with `error_code: "LIVE_SEARCH_UNAVAILABLE"` and provider states in `details`. A provider that successfully returns no records is reported as an empty result rather than an outage.
+
+## `GET /enhance/models`
+
+Returns the Gemini model IDs configured on the server and app-observed per-model counters for the current UTC day:
 
 ```json
 {
-  "status": "error",
-  "error_code": "SEARCH_FAILED",
-  "message": "An internal error occurred while processing the search. Please try again.",
-  "details": null
+  "provider": "gemini",
+  "models": ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+  "usage_date": "UTC",
+  "usage_counts": {
+    "gemini-3.8-flash": {
+      "model": "gemini-3.8-flash",
+      "requests": 2,
+      "answers": 1,
+      "failures": 1
+    }
+  },
+  "usage_note": "Counts are requests observed by this app, not remaining Google quota."
 }
 ```
 
----
+Counters are stored locally in an ignored SQLite file. They are informational and do not expose or estimate Google's remaining quota.
 
 ## `POST /enhance`
 
-> **Status: DEFERRED.** This endpoint is not approved for implementation until `POST /search` works with real data and an LLM provider is approved. The schema below is a proposal for future approval — not a committed contract.
+Requests evidence-grounded analysis from the configured Gemini provider. The frontend calls this route only after the student chooses the enhancement action.
 
-Generate a constrained improvement suggestion based on the submitted idea and a specific matched project.
-
-### Proposed request (not yet approved)
+### Request
 
 ```json
 {
-  "idea": "An IoT-based crop disease detection system using Raspberry Pi and CNNs",
-  "match_project_id": "rvce_042"
+  "idea": "A low-cost wearable that detects heat stress in outdoor workers",
+  "model": "gemini-3.8-flash",
+  "evidence": [
+    {
+      "id": "local:record-id",
+      "title": "Related project title",
+      "description": "Relevant source description",
+      "url": "https://example.org/source",
+      "source": "Local collection",
+      "rank": 1
+    }
+  ]
 }
 ```
 
-### Proposed response (not yet approved)
+`evidence` is optional and limited to 20 items. Each item requires a unique `id`, title, source, and positive rank; descriptions are bounded and links, when present, must use HTTPS. `model` is optional but must be configured by the server.
 
-```json
-{
-  "status": "success",
-  "match_project_id": "rvce_042",
-  "suggestion": "LLM-generated text based on actual retrieved evidence.",
-  "basis": ["Evidence elements used to generate the suggestion"],
-  "confidence": "limited"
-}
-```
+### Success response
 
-The final schema will be approved when the LLM provider decision (D-008) is revisited.
+Returns `status`, `idea`, `scope`, `coverage`, `overlap_summary`, five dimension facets, recommendations, the submitted evidence, warnings, `model_used`, and updated `usage_counts`.
 
----
+Evidence-backed facet or recommendation claims include evidence IDs from the request. General advice is labelled `general_advice` and must not cite evidence IDs.
 
-## Scoring Semantics
+### Errors
 
-### RRF score is not a similarity percentage
-
-The `rrf_score` field uses the standard Reciprocal Rank Fusion formula:
-
-$$\text{RRF}(d) = \sum_{r \in R} \frac{1}{k + r(d)}$$
-
-where $k$ is a constant (typically 60), $R$ is the set of ranking systems, and $r(d)$ is the rank of document $d$ in ranking system $r$.
-
-This produces a **ranking-fusion value** that reflects combined rank position, not semantic similarity. Key rules:
-
-- **Do not** display `rrf_score = 0.03` as "3% similar."
-- **Do not** normalize RRF scores into a 0–100 percentage scale.
-- **Do not** invent a "similarity percentage" by applying an arbitrary transformation.
-- **Do** display the RRF score as a ranking indicator, or use it only for ordering.
-- If a human-readable relevance indicator is needed in the future, it must be separately designed, evaluated, and approved as a new decision.
-
-### Distinct ranking fields
-
-The API response provides three separate ranking indicators per match:
-
-| Field | Source | Meaning |
+| HTTP | `error_code` | Meaning |
 |---|---|---|
-| `bm25_rank` | BM25 retrieval | Position based on keyword overlap |
-| `vector_rank` | ChromaDB retrieval | Position based on semantic embedding similarity |
-| `rrf_score` | Fusion | Combined ranking value (not a percentage) |
+| 422 | `VALIDATION_ERROR` | Invalid request or evidence |
+| 422 | `INVALID_MODEL` | Requested model is not configured by the server |
+| 503 | `GEMINI_CONFIGURATION_ERROR` | Missing or invalid Gemini configuration |
+| 503 | `GEMINI_UNAVAILABLE` | Configured models could not complete the request |
+| 502 | `GEMINI_INVALID_OUTPUT` | Model output did not meet the response contract |
+| 500 | `ENHANCEMENT_FAILED` | Unexpected server-side failure |
 
-These fields must remain distinct. No module should collapse them into a single "similarity score" without an approved design.
+## Browser mode behavior
 
----
+Hybrid, Offline, and Online are frontend preferences; the frontend chooses between `/search` and `/live-search`:
 
-## Frontend Integration Notes
+| Mode | Request sequence |
+|---|---|
+| Offline | `/search` only |
+| Online | `/live-search` only |
+| Hybrid | `/search`, then `/live-search` only when `routing.search_online` is true |
 
-- The frontend should use a single API adapter module that constructs requests and parses responses per this contract.
-- The frontend must not invent response fields or assume fields not defined here.
-- Mock/demo fixtures used during frontend development must be clearly labelled as `MOCK/DEMO` and kept in a separate file.
-- The `source_url` field should only be rendered as a clickable link when it is a non-null, valid URL.
-- Display `message` to the user when it is non-null (e.g., the no-match message).
-- Display `warnings` entries if present (e.g., `top_k` was clamped).
-
----
-
-## `POST /live-search` — Independent Research Mode
-
-This route is separate from `/search`; it never substitutes historical records. It accepts the same validated request fields and bounds. Provider discovery is performed against OpenAlex and GitHub, then candidates are reranked locally.
-
-The successful envelope uses `status: "success"` plus a `search_state` of `complete`, `partial`, `degraded`, or `no_candidates`. `providers` reports each source's state and count. `ranking_mode` is `hybrid_rrf`, `bm25_only`, or `not_run`. `recurring_evidence` contains terms/topics observed across multiple returned candidates. A successful no-candidate response is HTTP 200. When both providers are unavailable, return HTTP 503 with `error_code: "LIVE_SEARCH_UNAVAILABLE"` and provider states in `details`.
-
-Each live match contains `candidate_id`, `source_provider`, `provider_id`, `candidate_type`, `provider_discovery_rank`, `title`, optional `description`, `source_url`, and only provider-supplied metadata such as DOI, authors, owner, publication date/year/work type, repository creation/push dates, venue, language, topics, stars, forks, open-access flag, license, and retrieval timestamp. Provider-specific fields are not conflated: publication dates do not represent repository update dates, authors are not repository owners, and absent fields remain unknown. Internal `provider_metadata` is omitted from public responses.
-
-Ranking fields are `rank` (fused rank), `bm25_rank`, `dense_rank`, `rrf_score`, and optional raw `semantic_similarity`. RRF and semantic values are not probabilities or similarity percentages. The API also returns `shared_concepts`, `distinctive_terms`, and a retrieval `explanation`; all are deterministic text-derived evidence. This route does not set the historical `verification_status` field: lexical overlap is evidence for inspection, not independent verification or proof of equivalence.
-
-For bounds, provider-state details, environment configuration, and snapshot evaluation, see [Live Search](LIVE_SEARCH.md).
+Gemini enhancement is a separate, explicit action. Choosing Offline prevents calls to discovery providers; it does not prevent the student from later submitting the idea and selected evidence to Gemini for enhancement.

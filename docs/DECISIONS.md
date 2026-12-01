@@ -19,6 +19,7 @@ All decisions here have been explicitly approved by the project owner. Planned o
 - **Affected files/modules:** `index.html`, `script.js`, frontend-only assets.
 - **Approved by:** Shyam (project owner)
 - **Condition to revisit:** If V1 UI complexity exceeds what vanilla JS can maintain cleanly.
+- **Current v3 status:** The original no-build-system trade-off was superseded by adopting Vite as a development server and static build tool with API proxying. The UI remains HTML, CSS, and vanilla JavaScript without a frontend framework.
 
 ---
 
@@ -141,12 +142,12 @@ Unknown optional fields should be left empty (not filled with placeholder values
 
 ---
 
-## Decision 008: LLM Enhancement — Deferred
+## Decision 008: LLM Enhancement — Original Deferral Superseded
 
 - **Decision ID:** D-008
 - **Date:** 2026-10-27
 - **Question:** Which LLM provider and model should be used for `POST /enhance`?
-- **Decision approved:** Deferred until `POST /search` works with real data.
+- **Original decision:** Deferred until `POST /search` worked with real data.
 - **Options considered:**
   - A. Google Gemini API
   - B. OpenAI GPT API
@@ -155,7 +156,7 @@ Unknown optional fields should be left empty (not filled with placeholder values
 - **Reason:** The search pipeline must be functional and validated before adding LLM integration. Deferral avoids premature API key management and cost.
 - **Affected files/modules:** `src/main.py` (`/enhance` endpoint), LLM service module.
 - **Approved by:** Shyam (project owner)
-- **Condition to revisit:** When `POST /search` returns real results from the canonical dataset.
+- **Current v3 status:** The project owner later approved Gemini-only enhancement after the search foundation stabilized. The implemented route accepts selected evidence, validates evidence IDs in model output, supports a configured Gemini fallback chain, and records app-observed per-model usage. The original deferral is historical and no longer describes the current implementation. See [PRD](PRD.md) and [API Contract](API_CONTRACT.md).
 
 ---
 
@@ -205,6 +206,7 @@ Unknown optional fields should be left empty (not filled with placeholder values
 - **Failure behavior:** Provider failure is typed and visible. One successful provider yields partial results. Both unavailable yields HTTP 503. Dense-model failure yields explicitly degraded BM25-only results. Successful empty provider results remain empty results.
 - **Scope:** One bounded query per provider per search; no query expansion, persistent external index, LLM, source-code crawling, or full-text paper retrieval. Human-labelled fixed snapshots are required before claiming rank-quality improvements.
 - **Approved by:** Shyam (independent MVP assignment authorization, 2026-11-04).
+- **Current v3 extension:** The public UI exposes Hybrid, Offline, and Online modes. Hybrid searches locally first and calls live discovery only when the deterministic router recommends expansion. The live provider set is OpenAlex, GitHub, Crossref, and arXiv. This remains a heuristic search workflow, not an originality detector.
 
 ---
 

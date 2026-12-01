@@ -12,7 +12,13 @@ from typing import Any
 import httpx
 
 from src.live_search.contracts import CandidateRecord, ProviderResult, SearchState
-from src.live_search.providers import DiscoveryProvider, GitHubProvider, OpenAlexProvider
+from src.live_search.providers import (
+    ArxivProvider,
+    CrossrefProvider,
+    DiscoveryProvider,
+    GitHubProvider,
+    OpenAlexProvider,
+)
 from src.live_search.retrieval import DenseEncoder, SentenceTransformerEncoder, rank_candidates
 
 logger = logging.getLogger("idea_enhancer.live_search")
@@ -62,7 +68,12 @@ class LiveSearchService:
         encoder: DenseEncoder | None = None,
         client: httpx.AsyncClient | None = None,
     ) -> None:
-        self.providers = providers or (OpenAlexProvider(), GitHubProvider())
+        self.providers = providers or (
+            OpenAlexProvider(),
+            GitHubProvider(),
+            CrossrefProvider(),
+            ArxivProvider(),
+        )
         self.encoder = encoder
         self._client = client
         self._owns_client = client is None
@@ -175,28 +186,6 @@ class LiveSearchService:
                     break
                 candidates.setdefault(candidate.candidate_id, candidate)
 
-        # Citation graph expansion for OpenAlex papers
-        if os.getenv("LIVE_CITATION_EXPANSION", "0").strip().lower() not in {"0", "false", "no", "off"}:
-            try:
-                openalex_provider = next((p for p in self.providers if p.name == "openalex"), None)
-                if openalex_provider and candidates:
-                    # Get OpenAlex work IDs from candidates
-                    work_ids = [
-                        c.provider_id for c in candidates.values()
-                        if c.source_provider == "openalex" and c.provider_id
-                    ][:10]  # Limit to first 10 for API call budget
-                    if work_ids:
-                        expanded = await openalex_provider.expand_citations(
-                            self._client, work_ids, max_per_work=3, direction="both"
-                        )
-                        for c in expanded:
-                            if len(candidates) >= MAX_CANDIDATES_TOTAL:
-                                break
-                            candidates.setdefault(c.candidate_id, c)
-                        logger.info("Citation expansion added %d candidates", len(expanded))
-            except Exception as e:
-                logger.warning("Citation expansion failed: %s", e)
-
         if not candidates:
             if any(result.state not in _SUCCESS_PROVIDER_STATES for result in provider_results):
                 return LiveSearchResponse(
@@ -206,7 +195,7 @@ class LiveSearchService:
             return LiveSearchResponse("no_candidates", normalized, (), provider_status, "not_run", (), ())
 
         encoder = self.encoder
-        if encoder is None and os.getenv("LIVE_DENSE_SEARCH", "1").strip().lower() not in {"0", "false", "no", "off"}:
+        if encoder is None and os.getenv("LIVE_DENSE_SEARCH", "0").strip().lower() not in {"0", "false", "no", "off"}:
             model = os.getenv("LIVE_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5").strip() or "BAAI/bge-small-en-v1.5"
             encoder = SentenceTransformerEncoder(model)
             self.encoder = encoder

@@ -36,21 +36,7 @@ export default defineConfig({
           }
         },
       },
-      '/export': {
-        target: 'http://127.0.0.1:8000',
-        changeOrigin: true,
-        bypass: (req, res, options) => {
-          if (req.url && (req.url.endsWith('.html') || req.url.includes('.'))) {
-            return req.url;
-          }
-        },
-      },
       '/health': 'http://127.0.0.1:8000',
-      '/ready': 'http://127.0.0.1:8000',
-      '/stats': 'http://127.0.0.1:8000',
-      '/models': 'http://127.0.0.1:8000',
-      '/providers': 'http://127.0.0.1:8000',
-      '/v2': 'http://127.0.0.1:8000',
     },
   },
   build: {
@@ -60,12 +46,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: 'index.html',
-        about: 'about.html',
-        getStarted: 'get-started.html',
-        search: 'search.html',
         results: 'results.html',
-        history: 'history.html',
-        settings: 'settings.html',
+        enhance: 'enhance.html',
       },
     },
   },

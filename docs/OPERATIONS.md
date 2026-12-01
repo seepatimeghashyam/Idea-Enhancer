@@ -2,7 +2,7 @@
 
 ## Health endpoint
 
-`GET /health` returns `{"status":"ok"}` when FastAPI is serving requests. It is a liveness check only: it does not query OpenAlex or GitHub, load the embedding model, inspect ChromaDB, or verify the historical index. There is no readiness endpoint. The offline model/index warm-up runs separately and has not been measured on a hosted service, so do not treat liveness as proof that either search mode is ready.
+`GET /health` returns `{"status":"ok"}` when FastAPI is serving requests. It is a liveness check only: it does not query OpenAlex, GitHub, Crossref, or arXiv, load the embedding model, inspect ChromaDB, or verify the historical index. There is no readiness endpoint. The offline model/index warm-up runs separately and has not been measured on a hosted service, so do not treat liveness as proof that either search mode is ready.
 
 ## Request quotas
 

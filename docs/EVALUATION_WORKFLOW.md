@@ -1,12 +1,12 @@
 # Human-labelled live-search evaluation workflow
 
-This workflow builds a fixed, reproducible benchmark from actual OpenAlex and GitHub results, then compares provider-native ordering, BM25, dense BGE, and hybrid RRF against human-entered relevance grades. It does not generate labels, infer originality, or establish that an idea is novel.
+This workflow builds a fixed, reproducible benchmark from actual OpenAlex, GitHub, Crossref, and arXiv results, then compares provider-native ordering, BM25, dense BGE, and hybrid RRF against human-entered relevance grades. It does not generate labels, infer originality, or establish that an idea is novel.
 
 ## Before collecting data
 
 Review and approve [`data/evaluation/queries.example.json`](../data/evaluation/queries.example.json) as a project owner. It is a proposed version-1 catalogue of 15 realistic queries in 15 topical slices. It contains no candidate records or labels. Change the catalogue only as a reviewed versioned input; the capture records its SHA-256 hash.
 
-The capture utility calls the same live-search service discovery operation and production OpenAlex/GitHub adapters as `/live-search`. It preserves normalized records and each provider's native discovery rank before local retrieval. It captures up to 25 candidates per provider for each query, including empty or failed provider states. It does not call the public `/live-search` route, load BGE, rank, or use the historical-project dataset. The public endpoint returns only fused `top_k` results, so repeated public calls cannot reconstruct the full provider pool or a provider's original order.
+The capture utility calls the same live-search service discovery operation and production provider adapters as `/live-search`. It preserves normalized records and each provider's native discovery rank before local retrieval. It captures up to 25 candidates per provider for each query, including empty or failed provider states. It does not call the public `/live-search` route, load BGE, rank, or use the historical-project dataset. The public endpoint returns only fused `top_k` results, so repeated public calls cannot reconstruct the full provider pool or a provider's original order.
 
 ## 1. Capture a provider snapshot
 

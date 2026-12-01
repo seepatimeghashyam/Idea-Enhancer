@@ -1,22 +1,24 @@
 # Idea Enhancer — Design Vision & Deferred UI Enhancements
 
-**Status:** Approved direction for future implementation
-**Scope:** Frontend experience only. Do not implement until the current frontend is stable and backend integration has been tested.
+**Status:** Sun/moon theme implemented and verified
+**Scope:** Frontend experience only. The theme is in the current task; the search-progress overlay remains deferred until backend progress semantics are agreed.
 
 ## Purpose
 
 Make Idea Enhancer feel distinctive, responsive, and thoughtfully crafted—not simply like a conventional web form with a spinner.
 
-Two connected interactions are planned:
+Two enhancements are described here, but only the theme is in the current implementation scope:
 
-1. A progressive glass-and-pencil search experience.
+1. A deferred progressive glass-and-pencil search experience.
 2. An ambient sun-to-moon light/dark theme transition.
 
 The visuals should feel integrated with the existing page, not layered on as unrelated decorations.
 
 ---
 
-## 1. Search Progress: Pencil Drawing Through Glass
+## 1. Deferred Search Progress: Pencil Drawing Through Glass
+
+This remains out of scope for the current theme work. Do not add a progress overlay or change the search API as part of the theme implementation.
 
 ### Intended experience
 
@@ -58,31 +60,39 @@ If searches usually complete very quickly, prefer a subtle short animation over 
 
 ---
 
-## 2. Theme Easter Egg: Sun and Moon Control the Ambient Light
+## 2. Sun and Moon Control the Ambient Light
 
 ### Core concept
 
-A recognisable illustrated sun sits in a corner of the interface in light mode. Clicking it transitions the page into dark mode. The sun sets or falls away smoothly, and a crescent moon emerges in its place. Clicking the moon reverses the transition and returns the interface to light mode.
+A recognisable illustrated sun sits at the top-right of the interface in day mode. Clicking it transitions the page into space mode: the sun recedes, a crescent moon appears, and the page's ambient light changes with it. Clicking the moon reverses the transition. The control is an inline illustration without a surrounding tile.
 
 The interaction should feel like the celestial object is controlling the environment—not like an ordinary theme icon whose only effect is swapping colours.
+
+### Header and search-mode controls
+
+- Keep the page navigation in the header as the three names only: Idea, Research, Enhance. Do not show numbered progress badges.
+- Replace the gear and popover with a permanently visible, solid-backed single-choice status bar: Hybrid, Online, Offline. Make the current mode obvious and keep its short privacy/routing explanation visible.
+- Use a native radio group so labels, selection, and keyboard behavior remain accessible without custom widget scripting.
+- Keep the header transparent and remove divider lines and heavy shadows so the ambient light continues into the hero. Avoid constellation connectors and long orbital paths; retain only sparse isolated stars or small objects.
 
 ### Sun — light mode
 
 - A polished, two-dimensional sun illustration with a clear circular body and recognisable rays.
 - No face, eyes, mouth, cartoon character, or emoji styling.
 - No enclosing button tile or contrasting card background. The illustration should sit directly on the page background and visually blend into it.
-- Warm golden-yellow light, with a soft radial halo.
+- Warm sunlight and a restrained radial halo that brightens the page from the right.
 - A recognisable presence: not tiny and easy to miss, but not so large that it competes with the product or occupies significant interface space.
-- The rays and illumination should softly brighten and warm the surrounding background. Nearby surfaces may receive restrained warm highlights; shadows should remain subtle.
+- A single short ray sweep may cross the hero heading when the theme changes; avoid persistent beams or flashing.
+- Nearby surfaces may receive restrained warm highlights; keep text readable and shadows subtle.
 
 ### Moon — dark mode
 
 - A refined two-dimensional crescent, visually comparable in scale and quality to the sun.
 - No face or cartoon styling.
 - No enclosing tile or panel behind the moon.
-- Muted silver/lavender tones and a very subtle glow; avoid glaring white light.
-- The moon's cool light should blend into a deep navy background. Cards, borders, shadows, and typography should transition into the corresponding dark theme so the moonlight feels connected to the whole interface.
-- Keep stars or decorative details minimal; the moon and the ambient light are the focus.
+- Muted silver tones and a very subtle glow; avoid glaring white light.
+- The moon's cool light should blend into a near-black, neutral space background—not a dark blue or navy page. Cards, borders, shadows, and typography should transition with it.
+- The space background should be near-black and neutral rather than blue or navy. Keep stars minimal; the moon and ambient light are the focus.
 
 ### Believable lighting transition
 
@@ -90,13 +100,15 @@ On switching from light to dark:
 
 1. The sun moves downward or otherwise recedes smoothly.
 2. Its warm glow gradually fades across the background.
-3. The overall page transitions from the current warm ivory/light palette to a carefully designed dark palette.
+3. The overall page transitions from the current warm ivory/light palette to near-black neutral space.
 4. A crescent moon emerges into view.
-5. A faint cool silver-lavender halo spreads around the moon and subtly influences nearby background surfaces.
+5. A faint silver halo surrounds the moon and subtly influences nearby background surfaces.
 
 Switching back should reverse the sequence: the moon recedes, moonlight fades, daylight warms the page, and the sun returns.
 
-Use layered CSS radial gradients and theme variables where practical. The lighting should affect the overall environment—background, surfaces, borders, and shadows—not just the illustrated object. Avoid giant visible beams, harsh neon rings, or overdone glow effects.
+Use layered CSS radial gradients and theme variables. The lighting should affect the overall environment—background, surfaces, borders, and shadows—not just the illustrated object. A small pointer-responsive glow may follow a mouse on capable devices, but it should be subtle and disabled for reduced-motion or touch input. Avoid giant visible beams, harsh neon rings, or overdone glow effects.
+
+The home-page hero may include a few restrained orbital details, such as a small planet or satellite. Keep these decorative, sparse, and behind the text, without connecting lines or rings; do not add floating information cards or perpetual motion.
 
 ### Easter egg and accessibility
 
@@ -110,12 +122,13 @@ Use layered CSS radial gradients and theme variables where practical. The lighti
 
 ## 3. Shared Motion and Visual Principles
 
-Both interactions should feel like parts of one design language:
+The active theme and any later progress interaction should feel like parts of one design language:
 
-- Smooth, restrained, intentional movement.
+- Smooth, restrained, intentional movement, with no unnecessary looping animation.
 - Light and translucency should feel ambient and connected to the page.
 - Clear hierarchy: animations support the content rather than competing with it.
-- Maintain the existing light editorial design as the baseline; dark mode should feel equally designed, not like a quick inversion.
+- Day mode should feel naturally sunlit; space mode should feel near-black and neutral rather than blue. Both modes must remain readable and deliberately designed.
+- Prefer CSS gradients, inline SVG, and small transforms over external graphics, Canvas, WebGL, or new dependencies.
 - No fake performance metrics, invented progress, fabricated search results, or claims unsupported by the backend.
 - Keep interactions responsive and avoid unnecessary animation time.
 - Retain semantic HTML, safe DOM construction, keyboard operation, focus visibility, and reduced-motion support.
@@ -124,7 +137,7 @@ Both interactions should feel like parts of one design language:
 
 ## 4. Implementation Sequence and Dependencies
 
-Do not start either enhancement until the existing frontend corrections are reviewed and the current search journey is stable.
+Keep the search-progress enhancement deferred until the search journey is stable and backend progress semantics are agreed. The theme can be implemented independently without changing search behavior or APIs.
 
 ### Stage A — Stabilise the existing application
 
@@ -150,10 +163,12 @@ Do not start either enhancement until the existing frontend corrections are revi
 
 ### Stage D — Build the sun/moon ambient theme transition
 
-- Define light and dark theme tokens for backgrounds, text, surfaces, borders, and shadows.
+- Define warm daylight and near-black space tokens for backgrounds, text, surfaces, borders, and shadows.
 - Create or implement the sun and crescent illustrations as background-free two-dimensional assets or inline vector artwork.
-- Animate celestial movement and the warm-to-cool environmental lighting transition together.
+- Animate celestial movement and the warm-to-neutral environmental lighting transition together. Keep the hero sweep brief and orbital details sparse.
+- Keep the header free of a hard divider and show the three named workflow links plus the persistent Hybrid/Online/Offline status bar; do not hide search modes behind a gear.
 - Add persistence, keyboard support, accessible naming, and reduced-motion handling.
+- Follow the device theme on first visit, then persist an explicit user choice. Disable pointer lighting and spatial effects when reduced motion is requested.
 - Test the transition across desktop and mobile layouts and verify contrast in both themes.
 
 ### Stage E — Final quality pass
@@ -170,6 +185,7 @@ Do not start either enhancement until the existing frontend corrections are revi
 - Do not rebuild the application in a new framework for these effects.
 - Do not change backend interfaces or shared contract documents without the relevant owner's agreement.
 - Do not add a complex graphics engine just to create the sun, moon, pencil, or glow.
+- Do not add a new UI framework or external visual dependency for the theme.
 - Do not claim exact search progress without backend evidence.
 - Do not begin these enhancements at the cost of breaking the existing working search, accessibility, or responsive layout.
 
@@ -177,6 +193,11 @@ Do not start either enhancement until the existing frontend corrections are revi
 
 ## Final Design Principle
 
-**The sun and moon should feel like the sources of the page's light and darkness. The pencil should feel as though it is physically drawing the search progress.**
+**The sun and moon should feel like the sources of the page's light and darkness. If the deferred pencil effect is ever implemented, it should feel like it is physically drawing truthful search progress.**
 
 Both effects should be believable, elegant, restrained, and integrated with the rest of Idea Enhancer—not merely decorative pictures or generic loading animations.
+
+## UI references
+
+- [WAI-ARIA Authoring Practices: Radio Group Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) — single selection, visible labels, and expected keyboard behavior.
+- [Material Design 3: Segmented Button Accessibility](https://m3.material.io/components/segmented-buttons/accessibility) — single-select segments behave like radio buttons; prefer a connected group for compact mutually exclusive choices.

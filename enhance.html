@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Get evidence-grounded project suggestions from Gemini.">
+  <title>Idea Enhancer — Gemini analysis</title>
+  <script type="module" src="./theme-init.js"></script>
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./config.js"></script>
+  <script type="module" src="./site-settings.js"></script>
+  <script type="module" src="./ui.js"></script>
+  <script type="module" src="./enhance.js"></script>
+</head>
+<body>
+  <svg class="constellation-map" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">
+    <g class="constellation-stars">
+      <circle cx="1010" cy="116" r="2" /><circle cx="1065" cy="82" r="2.4" />
+      <circle cx="1122" cy="118" r="2" /><circle cx="1175" cy="62" r="2.5" />
+      <circle cx="1235" cy="90" r="2" /><circle cx="1294" cy="48" r="2.3" />
+      <circle cx="1108" cy="180" r="1.8" /><circle cx="1168" cy="210" r="2.2" />
+      <circle cx="1220" cy="170" r="1.8" /><circle cx="174" cy="604" r="1.8" />
+      <circle cx="223" cy="560" r="2.2" /><circle cx="281" cy="584" r="1.8" />
+      <circle cx="326" cy="526" r="2.3" /><circle cx="382" cy="550" r="1.8" />
+    </g>
+  </svg>
+  <header class="site-header">
+    <a class="brand" href="./index.html" aria-label="Idea Enhancer home">
+      <span class="brand-mark" aria-hidden="true">IE</span>
+      <span>Idea Enhancer</span>
+    </a>
+    <div class="header-actions">
+      <nav class="step-nav" aria-label="Project steps">
+        <a href="./index.html">Idea</a>
+        <a href="./results.html">Research</a>
+        <a href="./enhance.html" aria-current="page">Enhance</a>
+      </nav>
+      <div class="search-mode-control">
+        <fieldset id="search-mode" class="search-mode-bar" aria-describedby="search-mode-description">
+          <legend class="sr-only">Search mode</legend>
+          <label class="search-mode-option">
+            <input type="radio" name="search-mode" value="smart" checked aria-describedby="search-mode-description">
+            <span>Hybrid</span>
+          </label>
+          <label class="search-mode-option">
+            <input type="radio" name="search-mode" value="online" aria-describedby="search-mode-description">
+            <span>Online</span>
+          </label>
+          <label class="search-mode-option">
+            <input type="radio" name="search-mode" value="offline" aria-describedby="search-mode-description">
+            <span>Offline</span>
+          </label>
+        </fieldset>
+        <p id="search-mode-description" class="search-mode-status" aria-live="polite">Local first; online sources are checked only if local matches are uncertain.</p>
+        <p id="preferences-status" class="preferences-status" aria-live="polite"></p>
+      </div>
+      <button id="theme-toggle" class="celestial-toggle" type="button" aria-label="Toggle between sunlit day and moonlit space" title="Toggle between sunlit day and moonlit space">
+        <svg class="celestial-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <g class="celestial-sun">
+            <circle class="sun-disc" cx="32" cy="32" r="13" />
+            <path class="sun-rays" d="M32 3v10m0 38v10M3 32h10m38 0h10M11.5 11.5l7.1 7.1m27 27 7.1 7.1m0-41.2-7.1 7.1m-27 27-7.1 7.1" />
+          </g>
+          <path class="celestial-moon" d="M48.5 41.5A19.5 19.5 0 0 1 22.2 15.2 20.5 20.5 0 1 0 48.5 41.5Z" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <div class="results-header">
+      <p class="eyebrow">Step 3 · Gemini enhancement</p>
+      <h1>Turn evidence into next steps</h1>
+      <p id="enhance-idea" class="query-text"></p>
+    </div>
+
+    <section class="panel">
+      <div class="section-heading">
+        <span class="step-number">03</span>
+        <div>
+          <h2>Choose a Gemini model</h2>
+          <p>We use the server-configured Gemini models only. If a model is rate-limited or unavailable, the next configured model is tried.</p>
+        </div>
+      </div>
+      <div class="model-controls">
+        <div>
+          <label for="model-select">Preferred model</label>
+          <select id="model-select" aria-describedby="usage-note"></select>
+        </div>
+        <button id="enhance-button" class="button button-primary" type="button">Analyze this idea</button>
+      </div>
+      <p id="usage-status" class="status" role="status" aria-live="polite">Loading configured models and today's request counts…</p>
+      <div id="usage-grid" class="usage-grid" aria-label="Gemini request counts"></div>
+      <p id="usage-note" class="usage-note">Counts are requests this app sent today (UTC), not Google's remaining quota. Your Gemini key stays on the server.</p>
+      <p id="enhance-error" class="notice notice-error" role="alert" hidden></p>
+    </section>
+
+    <section id="analysis" class="analysis hidden" aria-live="polite">
+      <div class="panel">
+        <p class="eyebrow">Evidence-grounded summary</p>
+        <h2 id="overlap-summary"></h2>
+        <p id="model-used" class="provider-status"></p>
+      </div>
+      <div>
+        <h2>Overlap by dimension</h2>
+        <div id="facet-grid" class="facet-grid"></div>
+      </div>
+      <div>
+        <h2>Potential next steps</h2>
+        <ol id="recommendation-list" class="result-list"></ol>
+      </div>
+      <div class="panel">
+        <h2>Evidence used</h2>
+        <ol id="evidence-list" class="result-list"></ol>
+      </div>
+    </section>
+
+    <div class="action-row page-actions">
+      <a class="button button-secondary" href="./results.html">← Back to research results</a>
+      <a class="button button-secondary" href="./index.html">Start another idea</a>
+    </div>
+    <p class="disclaimer">Gemini can suggest directions, but it cannot establish that an idea is original or that a listed project is complete. Confirm all claims with the linked sources.</p>
+  </main>
+  <footer class="site-footer">Idea Enhancer · Gemini suggestions are not a substitute for source review.</footer>
+</body>
+</html>

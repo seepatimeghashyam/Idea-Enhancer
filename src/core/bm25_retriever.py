@@ -102,6 +102,6 @@ class BM25Retriever:
         candidates.sort(key=lambda item: (-item[1], item[0]))
 
         return [
-            RetrievalHit(project_id=project_id, rank=rank)
-            for rank, (project_id, _) in enumerate(candidates[:top_k], start=1)
+            RetrievalHit(project_id=project_id, rank=rank, score=score)
+            for rank, (project_id, score) in enumerate(candidates[:top_k], start=1)
         ]

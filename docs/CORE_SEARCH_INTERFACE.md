@@ -38,13 +38,13 @@ The vector retriever owns ChromaDB and `BAAI/bge-small-en-v1.5` setup. It must n
 
 `src/database.py` exposes `search_projects(idea: str, top_k: int = 5) -> list[dict]`. It loads the canonical dataset and lazily initializes the real retrievers on the first call. It raises `CoreSearchUnavailable` if the dataset, modules, or indexes are unavailable. A real search returning no hits is a valid empty list; unavailable search is never represented as an empty success.
 
-The returned dictionaries use canonical fields (`abstract`, `tech_stack`) plus `project_id`, `title`, `source_type`, `source_url`, `year`, `domain`, `rank`, `bm25_rank`, `vector_rank`, `rrf_score`, `shared_elements`, and `verification_status`.
+The returned dictionaries use canonical fields (`abstract`, `tech_stack`) plus `project_id`, `title`, `source_type`, `source_url`, `year`, `domain`, `rank`, `bm25_rank`, `vector_rank`, `rrf_score`, `bm25_score`, `vector_similarity`, `shared_elements`, and `verification_status`.
 
 ### API-owned adapter boundary
 
 The API gateway has a separate `SearchGateway.search(idea, top_k) -> SearchOutcome` interface. Its `SearchOutcome` contains `matches` and `warnings`, and its `CoreSearchUnavailable` exception is a different API-owned type from `src.database.CoreSearchUnavailable`. The API-owned gateway adapter must call `search_projects`, wrap the returned list of dictionaries in `SearchOutcome` (with any adapter warnings), and translate Core Search availability failures into the gateway's `CoreSearchUnavailable` so the API can return its established unavailable response. Do not make Core Search import API modules or share exception classes across this boundary.
 
-The existing API formatter maps canonical `abstract` to `description_excerpt` and `tech_stack` to `technologies`; it owns that public response mapping, and its fields and routes remain unchanged.
+The API formatter maps canonical `abstract` to `description_excerpt` and `tech_stack` to `technologies`. The `/search` response also includes deterministic `idea_assessment` and `routing` metadata for the frontend's Hybrid mode; these fields belong to the API layer, not Core Search. See the current [API Contract](API_CONTRACT.md).
 
 ## Fusion rules
 

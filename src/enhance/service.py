@@ -10,7 +10,13 @@ import threading
 import time
 from typing import Any
 
-from src.enhance.contracts import EnhanceRequest, EnhanceResponse, Facet, Recommendation
+from src.enhance.contracts import (
+    EnhanceEvidenceRequest,
+    EnhanceRequest,
+    EnhanceResponse,
+    Facet,
+    Recommendation,
+)
 from src.enhance.provider import EnhancementProvider, GeminiProvider, ProviderBadOutput, ProviderUnavailable
 from src.search_gateway import SearchGateway
 
@@ -65,6 +71,33 @@ class EnhanceService:
                 _cache.clear()
             _cache[key] = (time.time() + 1800, result.model_dump())
         return result
+
+    async def enhance_evidence(self, request: EnhanceEvidenceRequest) -> EnhanceResponse:
+        evidence = [
+            {
+                "id": item.id,
+                "title": item.title,
+                "description": item.description,
+                "url": item.url,
+                "source": item.source,
+                "rank": item.rank,
+            }
+            for item in request.evidence
+        ]
+        has_local = any(item["source"].casefold().startswith("local") for item in evidence)
+        has_online = any(not item["source"].casefold().startswith("local") for item in evidence)
+        scope = "hybrid" if has_local and has_online else "online" if has_online else "local"
+        coverage = {
+            "hybrid": "Curated local collection and selected live research sources",
+            "online": "Selected live research sources",
+            "local": "Curated local project collection",
+        }[scope]
+        prompt = self._prompt(request.idea, evidence)
+        if isinstance(self.provider, GeminiProvider):
+            generated = await self.provider.generate(prompt, preferred_model=request.model)
+        else:
+            generated = await self.provider.generate(prompt)
+        return self._validate(generated, request.idea, scope, coverage, evidence, [])
 
     @staticmethod
     def _local_record(row: dict[str, Any], rank: int) -> dict[str, Any]:
