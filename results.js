@@ -394,13 +394,14 @@ const ResultsPage = {
     const verification = verificationLabels[result.verification_status] || verificationLabels.unknown;
     const sourceIcon = sourceIcons[result.source_type] || sourceIcons[result.candidate_type] || '📄';
     const sourceLabel = sourceLabels[result.source_type] || sourceLabels[result.candidate_type] || 'Unknown';
+    const sourceAccent = isLocal ? 'border-l-blue-500' : isPaper ? 'border-l-violet-500' : isRepo ? 'border-l-emerald-500' : 'border-l-slate-300';
 
     const cardId = `result-${result.candidate_id || result.project_id || index}`;
 
     return `
       <article 
         id="${cardId}" 
-        class="surface-card rounded-2xl p-5 bg-white border border-slate-200/90 shadow-sm hover:shadow-md hover:border-slate-300 transition-all duration-200 animate-slide-up"
+        class="result-card surface-card rounded-2xl border-l-4 ${sourceAccent} p-5 bg-white border border-slate-200/90 shadow-sm hover:shadow-md hover:border-slate-300 transition-all duration-200 animate-slide-up"
         style="animation-delay: ${index * 50}ms"
         role="listitem"
       >
@@ -840,7 +841,24 @@ const ResultsPage = {
     output.replaceChildren();
     addText('h3', 'text-lg font-bold text-slate-900', 'Enhancement analysis');
     addText('p', 'text-xs text-slate-600', `Evidence scope: ${data.coverage || 'local project collection'}. This is not proof of originality.`);
-    addText('p', 'text-sm leading-relaxed text-slate-800', data.overlap_summary);
+    const comparison = document.createElement('div');
+    comparison.className = 'grid grid-cols-1 md:grid-cols-2 gap-3';
+    for (const [label, value, tone] of [
+      ['Your idea', data.idea || this.currentQuery, 'border-slate-200 bg-slate-50'],
+      ['Analysis summary', data.overlap_summary || '', 'border-indigo-200 bg-indigo-50/70']
+    ]) {
+      const card = document.createElement('section');
+      card.className = `rounded-xl border p-4 ${tone}`;
+      const heading = document.createElement('h4');
+      heading.className = 'text-xs font-bold uppercase tracking-wide text-slate-600';
+      heading.textContent = label;
+      const body = document.createElement('p');
+      body.className = 'mt-2 text-sm leading-relaxed text-slate-800';
+      body.textContent = value;
+      card.append(heading, body);
+      comparison.appendChild(card);
+    }
+    output.appendChild(comparison);
     addText('h4', 'mt-4 font-semibold text-slate-900', 'Overlap by dimension');
 
     const facets = document.createElement('div');
@@ -859,6 +877,7 @@ const ResultsPage = {
     });
     output.appendChild(facets);
     addText('h4', 'mt-4 font-semibold text-slate-900', 'Suggested improvements');
+    const evidenceById = new Map((data.evidence || []).map(source => [String(source.id), source]));
     (data.recommendations || []).forEach((item) => {
       const card = document.createElement('article');
       card.className = 'rounded-xl border border-slate-200 p-4 space-y-2';
@@ -872,6 +891,25 @@ const ResultsPage = {
         element.className = cls;
         element.textContent = value || '';
         card.appendChild(element);
+      }
+      const citedSources = (item.evidence_ids || []).map(id => evidenceById.get(String(id))).filter(Boolean);
+      if (citedSources.length) {
+        const sourceRow = document.createElement('div');
+        sourceRow.className = 'flex flex-wrap gap-2 pt-1';
+        citedSources.forEach(source => {
+          try {
+            const url = new URL(source.url);
+            if (!['http:', 'https:'].includes(url.protocol)) return;
+            const link = document.createElement('a');
+            link.className = 'rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 underline';
+            link.href = url.href;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = `Evidence: ${source.title || source.id}`;
+            sourceRow.appendChild(link);
+          } catch (_) { /* Ignore malformed source links. */ }
+        });
+        if (sourceRow.childElementCount) card.appendChild(sourceRow);
       }
       output.appendChild(card);
     });
