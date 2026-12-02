@@ -76,7 +76,7 @@
           <span class="font-editorial italic font-normal text-indigo-600">Methodology & Boundaries</span>
         </h1>
         <p class="text-lg text-slate-600 leading-relaxed max-w-2xl mx-auto">
-          A transparent, evidence-based research copilot for engineering students. No invented similarity scores—just traceable matches from verified sources.
+          A transparent research discovery tool for engineering students. Results link to their sources; record verification and completeness vary.
         </p>
       </div>
     </section>
@@ -228,14 +228,14 @@
                 <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 text-sm font-bold">C</div>
                 <div>
                   <h4 class="font-semibold text-slate-900">Local Search (BM25 + Dense + RRF)</h4>
-                  <p class="text-sm mt-1">2,000+ verified records. ChromaDB + BAAI/bge-small-en-v1.5 + BM25. Optional cross-encoder reranking.</p>
+                  <p class="text-sm mt-1">1,998 local records. BM25 is the default; vector retrieval is optional and enabled with USE_VECTOR_SEARCH=1.</p>
                 </div>
               </div>
               <div class="flex gap-4">
                 <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 text-sm font-bold">D</div>
                 <div>
                   <h4 class="font-semibold text-slate-900">Live Search (Multi-Provider)</h4>
-                  <p class="text-sm mt-1">OpenAlex, GitHub, Semantic Scholar, arXiv, CrossRef, CORE. Citation graph expansion. Query expansion with 200+ engineering synonyms.</p>
+                  <p class="text-sm mt-1">Default live search queries OpenAlex and GitHub. Other providers are not included in the combined live-search path.</p>
                 </div>
               </div>
               <div class="flex gap-4">
@@ -314,7 +314,7 @@
               </div>
               <div>
                 <h3 class="font-bold text-slate-900">Local Dataset</h3>
-                <p class="text-xs text-slate-500">2,000+ verified projects</p>
+                <p class="text-xs text-slate-500">1,998 local records</p>
               </div>
             </div>
             <ul class="text-sm text-slate-600 space-y-2">
@@ -473,6 +473,7 @@
     </div>
   </footer>
 
+  <script type="module" src="./shared/theme.js"></script>
   <script type="module" src="./config.js"></script>
   <script type="module" src="./shared/auth.js"></script>
   <script type="module" src="./shared/router.js"></script>

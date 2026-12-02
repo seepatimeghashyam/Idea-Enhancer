@@ -227,6 +227,7 @@
 
   </main>
 
+  <div id="enhancer-overlay" class="fixed inset-0 bg-black/50 z-40 lg:hidden hidden" aria-hidden="true"></div>
   <!-- Enhancer Side Panel (Slide-in) -->
   <aside id="enhancer-panel" class="fixed inset-y-0 right-0 z-50 w-full max-w-2xl bg-white shadow-2xl transform translate-x-full transition-transform duration-300 lg:relative lg:translate-x-0 lg:static lg:shadow-none lg:max-w-none" aria-label="AI Enhancement" role="complementary">
     <div class="flex flex-col h-full lg:h-auto">
@@ -275,8 +276,6 @@
       </div>
     </div>
 
-    <!-- Overlay for mobile -->
-    <div id="enhancer-overlay" class="fixed inset-0 bg-black/50 z-40 lg:hidden hidden" aria-hidden="true"></div>
   </aside>
 
   <footer class="app-footer bg-[#F8F6F1] border-t border-slate-200 py-6 text-xs text-slate-500 lg:hidden">
@@ -293,6 +292,7 @@
     </div>
   </footer>
 
+  <script type="module" src="./shared/theme.js"></script>
   <script type="module" src="./config.js"></script>
   <script type="module" src="./shared/auth.js"></script>
   <script type="module" src="./shared/router.js"></script>

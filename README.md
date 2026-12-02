@@ -1,6 +1,6 @@
 # Idea Enhancer V2
 
-**Engineering Project Intelligence Platform** — Helps engineering students evaluate project ideas against historical records and discover related academic papers/open-source repositories through intelligent hybrid search and multi-model AI enhancement.
+**Engineering Project Intelligence Platform** — Helps engineering students investigate local historical records and discover related academic papers and open-source repositories through hybrid search and Gemini-powered evidence review.
 
 ---
 
@@ -9,11 +9,11 @@
 | Feature | Description |
 |---------|-------------|
 | **🔍 Hybrid Search** | Smart routing: Local dataset for common domains, Live APIs for novel queries, or both |
-| **📚 2,818 Real Records** | Collected from OpenAlex, CrossRef, GitHub, arXiv — all verified, no synthetic data |
-| **🤖 Multi-Model AI** | 14 models across 5 providers: Gemini, OpenRouter, HuggingFace, Groq, Ollama (local) |
+| **📚 Local Collection** | 1,998 records are loaded by core search; metadata completeness varies and records are not all independently verified |
+| **🤖 Gemini Enhancement** | Gemini model fallback chain is configured server-side with `GEMINI_MODELS` |
 | **📊 Enhanced Results** | Tabbed UI (All/Papers/Repos/Local), filters, export (JSON/CSV/BibTeX/RIS) |
 | **💾 Search History** | Timeline view, save/unsave, reload, export — all localStorage |
-| **⚙️ Settings** | Model selection, API keys, provider toggles, privacy controls |
+| **⚙️ Settings** | Search preferences, Gemini settings, research provider toggles, privacy controls |
 | **🎨 Modern UI** | 7 pages, particle backgrounds, View Transitions, dark/light theme |
 
 ---
@@ -54,15 +54,10 @@ Use the Vite frontend because it proxies API requests to FastAPI. `python -m htt
 
 | Key | Purpose | Free Tier | Required? |
 |-----|---------|-----------|-----------|
-| `GEMINI_API_KEY` | Google Gemini models | 1500 req/day | **Yes** (for AI enhancement) |
+| `GEMINI_API_KEY` | Google Gemini models | Set by Google | **Yes** (for AI enhancement) |
 | `GITHUB_TOKEN` | GitHub API rate limit | 5000 req/hr | No (unauthenticated works) |
-| `OPENROUTER_API_KEY` | OpenRouter models | 50 req/day | No |
-| `HUGGINGFACE_API_KEY` | HF Inference API | 30 req/day | No |
-| `GROQ_API_KEY` | Groq ultra-fast inference | 14400 req/day | No |
-| `SEMANTIC_SCHOLAR_API_KEY` | Semantic Scholar | Higher limits | No |
-| `CORE_API_KEY` | CORE open access | Higher limits | No |
 
-Get keys from: [Google AI Studio](https://aistudio.google.com), [GitHub](https://github.com/settings/tokens), [OpenRouter](https://openrouter.ai/keys), [HuggingFace](https://huggingface.co/settings/tokens), [Groq](https://console.groq.com/keys), [Semantic Scholar](https://www.semanticscholar.org/product/api), [CORE](https://core.ac.uk/services/api)
+Create a Gemini key in [Google AI Studio](https://aistudio.google.com/app/apikey) and keep it in the server-side `.env` file. GitHub search can run without a token, with lower rate limits.
 
 ---
 
@@ -76,7 +71,7 @@ Get keys from: [Google AI Studio](https://aistudio.google.com), [GitHub](https:/
 | **Search** | `/search.html` | Hybrid/Local/Live modes, samples, recent history |
 | **Results** | `/results.html` | Tabs, filters, export, AI enhancer side panel |
 | **History** | `/history.html` | Timeline, save/unsave, reload, export |
-| **Settings** | `/settings.html` | Models, API keys, providers, privacy |
+| **Settings** | `/settings.html` | Search preferences, Gemini fallback guidance, privacy |
 
 ---
 
@@ -91,9 +86,7 @@ Get keys from: [Google AI Studio](https://aistudio.google.com), [GitHub](https:/
 | `/enhance` | POST | Original Gemini enhancement |
 | `/export` | GET | Export results (JSON/CSV/BibTeX) |
 | `/v2/search/hybrid` | POST | **Smart hybrid search** (auto/local/live/hybrid) |
-| `/v2/enhance/multi` | POST | **Multi-model AI** with comparison |
-| `/v2/providers` | GET | List all search providers |
-| `/v2/models` | GET | List all AI models |
+| `/v2/providers` | GET | List core and optional research providers |
 | `/v2/search/additional` | POST | Search additional providers |
 | `/v2/providers/test` | POST | Test provider API key |
 
@@ -103,10 +96,10 @@ Get keys from: [Google AI Studio](https://aistudio.google.com), [GitHub](https:/
 
 | File | Records | Source | Description |
 |------|---------|--------|-------------|
-| `data/historical_projects_enriched.csv` | 1,998 | Institutional archives | Original dataset with 510 placeholder abstracts replaced by synthetic ones |
-| `data/hybrid_local_real.csv` | **2,818** | Live APIs | **Real records** from OpenAlex (1,576), CrossRef (812), GitHub (430) |
+| `data/historical_projects.csv` | **1,998** | Curated historical collection | Canonical file loaded by core local search; completeness and verification vary by record |
+| `data/hybrid_local_real.csv` | Not loaded by core search | Collected research data | Separate collection; not included in the active local search count |
 
-**Total searchable: 4,816 records** across all engineering domains.
+The active core local search loads 1,998 records. Live search separately queries OpenAlex and GitHub when online mode is used. Crossref and arXiv data files are not evidence that those providers are active in the live search path.
 
 ---
 
@@ -132,8 +125,8 @@ Frontend (7 pages, vanilla JS + Tailwind)
 FastAPI Backend (src/main.py)
     ├── Core Search (BM25 + ChromaDB + RRF)
     ├── Hybrid Search (src/hybrid_search.py)
-    ├── Live Search (OpenAlex, GitHub, Semantic Scholar, arXiv, CrossRef, CORE)
-    ├── Multi-Model Enhancement (src/multi_model.py)
+    ├── Live Search (OpenAlex, GitHub)
+    ├── Gemini Enhancement (server-configured fallback chain)
     └── Additional Providers (src/additional_providers.py)
 ```
 
@@ -143,7 +136,7 @@ FastAPI Backend (src/main.py)
 - Retrieval: rank-bm25, ChromaDB, sentence-transformers (BAAI/bge-small-en-v1.5)
 - Fusion: Reciprocal Rank Fusion (RRF, k=60)
 - Optional Reranking: cross-encoder/ms-marco-MiniLM-L-6-v2
-- AI Models: 14 models across 5 providers (Gemini, OpenRouter, HF, Groq, Ollama)
+- AI: Gemini API with configured model fallback chain
 
 ---
 
@@ -176,15 +169,15 @@ Idea-Enhancer/
 ├── src/
 │   ├── main.py              # FastAPI app + V2 endpoints
 │   ├── hybrid_search.py     # Smart routing engine
-│   ├── multi_model.py       # 14-model abstraction
-│   ├── additional_providers.py # 4 additional free APIs
+│   ├── enhance/             # Gemini evidence-grounded enhancement
+│   ├── additional_providers.py # Optional individually callable research APIs
 │   ├── core/                # BM25, Vector, RRF, Evidence
 │   ├── live_search/         # OpenAlex, GitHub providers
 │   ├── enhance/             # Gemini enhancement
 │   └── database.py          # Engine factory
 ├── data/
 │   ├── historical_projects_enriched.csv  (1,998)
-│   └── hybrid_local_real.csv             (2,818)
+│   └── hybrid_local_real.csv             (collected data, not loaded by core search)
 ├── tests/                      # 239 tests
 └── venv/                       # Virtual environment (gitignored)
 ```
@@ -195,13 +188,15 @@ Idea-Enhancer/
 
 **What you can explain confidently:**
 
-1. **Data Pipeline** — How 2,818 real records were collected from 4 free APIs with deduplication
+1. **Data Pipeline** — Core search loads 1,998 historical records; record completeness varies
 2. **Hybrid Search Logic** — Query analysis → complexity/novelty scoring → smart routing
-3. **Multi-Model AI** — Provider abstraction, fallback chains, caching, comparison view
+3. **Gemini Enhancement** — Evidence-grounded analysis using the server-configured Gemini fallback chain
 4. **Frontend Architecture** — SPA with hash routing, View Transitions, localStorage auth
 5. **Search Algorithms** — BM25, dense embeddings, RRF, cross-encoder reranking
 6. **API Design** — RESTful endpoints, rate limiting, health checks, export formats
 7. **Real-world Constraints** — Rate limits, API quotas, graceful degradation, privacy
+
+Vector retrieval is disabled by default (`USE_VECTOR_SEARCH=0`) and can be enabled in `.env`. Authentication is a local demo flow, not production access control. Gemini enhancement requires a valid server-side key and was not verified as part of the latest local checks.
 
 ---
 

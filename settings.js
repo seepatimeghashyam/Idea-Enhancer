@@ -9,10 +9,6 @@ const SettingsPage = {
   providers: [
     { id: 'openalex', name: 'OpenAlex', description: '200M+ scholarly works, papers, authors, institutions', icon: '📚', enabled: true, free: true },
     { id: 'github', name: 'GitHub', description: 'Code repositories, stars, forks, topics, languages', icon: '💻', enabled: true, free: true },
-    { id: 'semantic-scholar', name: 'Semantic Scholar', description: 'AI-powered paper search, citations, TLDRs, influential citations', icon: '🧠', enabled: false, free: true },
-    { id: 'arxiv', name: 'arXiv', description: '2M+ preprints in physics, CS, math, engineering', icon: '📄', enabled: false, free: true },
-    { id: 'crossref', name: 'CrossRef', description: '140M+ DOI records, bibliographic metadata, citations', icon: '🔗', enabled: false, free: true },
-    { id: 'core', name: 'CORE', description: 'Open access papers, full text access', icon: '📖', enabled: false, free: true }
   ],
 
   init() {
@@ -41,11 +37,6 @@ const SettingsPage = {
     document.getElementById('set-auto-enhance').checked = prefs.autoEnhance || false;
 
     // API keys (from localStorage)
-    const apiKeys = JSON.parse(localStorage.getItem('idea-enhancer-api-keys') || '{}');
-    document.getElementById('api-gemini').value = apiKeys.gemini || '';
-    document.getElementById('api-openrouter').value = apiKeys.openrouter || '';
-    document.getElementById('api-huggingface').value = apiKeys.huggingface || '';
-    document.getElementById('api-groq').value = apiKeys.groq || '';
 
     // Analytics
     document.getElementById('analytics-optin').checked = prefs.analytics || false;
@@ -67,10 +58,6 @@ const SettingsPage = {
     document.getElementById('model-prefs-form')?.addEventListener('submit', (e) => e.preventDefault());
 
     // API key test buttons
-    document.getElementById('test-gemini')?.addEventListener('click', () => this.testApiKey('gemini'));
-    document.getElementById('test-openrouter')?.addEventListener('click', () => this.testApiKey('openrouter'));
-    document.getElementById('test-huggingface')?.addEventListener('click', () => this.testApiKey('huggingface'));
-    document.getElementById('test-groq')?.addEventListener('click', () => this.testApiKey('groq'));
 
     // Provider toggles (delegated)
     document.getElementById('providers-list')?.addEventListener('change', (e) => {
@@ -127,73 +114,6 @@ const SettingsPage = {
     }
   },
 
-  async testApiKey(provider) {
-    const inputId = `api-${provider}`;
-    const btnId = `test-${provider}`;
-    const input = document.getElementById(inputId);
-    const btn = document.getElementById(btnId);
-    
-    if (!input || !btn) return;
-
-    const key = input.value.trim();
-    if (!key) {
-      alert('Please enter an API key first');
-      return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = 'Testing...';
-    btn.classList.add('opacity-50');
-
-    try {
-      let testUrl, headers;
-      
-      switch (provider) {
-        case 'gemini':
-          testUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${key}`;
-          break;
-        case 'openrouter':
-          testUrl = 'https://openrouter.ai/api/v1/models';
-          headers = { 'Authorization': `Bearer ${key}` };
-          break;
-        case 'huggingface':
-          testUrl = 'https://huggingface.co/api/whoami';
-          headers = { 'Authorization': `Bearer ${key}` };
-          break;
-        case 'groq':
-          testUrl = 'https://api.groq.com/openai/v1/models';
-          headers = { 'Authorization': `Bearer ${key}` };
-          break;
-      }
-
-      const response = await fetch(testUrl, { headers });
-      
-      if (response.ok) {
-        btn.textContent = '✓ Valid';
-        btn.classList.remove('bg-white', 'border-slate-200', 'text-slate-700', 'hover:bg-slate-50');
-        btn.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-700');
-        setTimeout(() => this.resetTestButton(btn), 2000);
-      } else {
-        btn.textContent = '✗ Invalid';
-        btn.classList.remove('bg-white', 'border-slate-200', 'text-slate-700', 'hover:bg-slate-50');
-        btn.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-700');
-        setTimeout(() => this.resetTestButton(btn), 2000);
-      }
-    } catch (err) {
-      btn.textContent = '✗ Error';
-      btn.classList.remove('bg-white', 'border-slate-200', 'text-slate-700', 'hover:bg-slate-50');
-      btn.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-700');
-      setTimeout(() => this.resetTestButton(btn), 2000);
-    }
-  },
-
-  resetTestButton(btn) {
-    btn.disabled = false;
-    btn.textContent = 'Test';
-    btn.classList.remove('bg-emerald-50', 'border-emerald-200', 'text-emerald-700', 'bg-rose-50', 'border-rose-200', 'text-rose-700');
-    btn.classList.add('bg-white', 'border-slate-200', 'text-slate-700', 'hover:bg-slate-50');
-  },
-
   saveSettings() {
     const prefs = {
       // Search
@@ -212,14 +132,8 @@ const SettingsPage = {
 
     Auth.updatePreferences(prefs);
 
-    // API Keys
-    const apiKeys = {
-      gemini: document.getElementById('api-gemini').value,
-      openrouter: document.getElementById('api-openrouter').value,
-      huggingface: document.getElementById('api-huggingface').value,
-      groq: document.getElementById('api-groq').value
-    };
-    localStorage.setItem('idea-enhancer-api-keys', JSON.stringify(apiKeys));
+    // API keys stay server-side; clear keys saved by the obsolete settings UI.
+    localStorage.removeItem('idea-enhancer-api-keys');
 
     // Providers
     const providerSettings = {};
@@ -260,7 +174,6 @@ const SettingsPage = {
       preferences: Auth.getPreferences(),
       history: JSON.parse(localStorage.getItem('idea-enhancer-history') || '[]'),
       savedResults: JSON.parse(localStorage.getItem('idea-enhancer-saved') || '[]'),
-      apiKeys: JSON.parse(localStorage.getItem('idea-enhancer-api-keys') || '{}'),
       providers: this.providers
     };
 

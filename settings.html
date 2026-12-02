@@ -8,7 +8,7 @@
       let theme = null;
       try { theme = localStorage.getItem('idea-enhancer-theme'); } catch (_) {}
       if (theme !== 'light' && theme !== 'dark') {
-        theme = window.matchMedia && window.matchMedia('(prefs-color-scheme: dark)').matches
+        theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
           ? 'dark'
           : 'light';
       }
@@ -98,7 +98,7 @@
               <select id="set-default-mode" class="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none">
                 <option value="hybrid">Hybrid (Auto) — Smart routing between local & live</option>
                 <option value="local">Local Only — Historical project records</option>
-                <option value="live">Live Only — OpenAlex, GitHub, Semantic Scholar, arXiv, CrossRef</option>
+                <option value="live">Live Only — OpenAlex and GitHub</option>
               </select>
               <p class="text-xs text-slate-500 mt-1">Hybrid automatically chooses the best source based on query complexity.</p>
             </div>
@@ -145,7 +145,7 @@
                 <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
                 <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite</option>
               </select>
-              <p class="text-xs text-slate-500 mt-1">Cloud models require API keys configured below. Ollama runs locally on your machine.</p>
+              <p class="text-xs text-slate-500 mt-1">The API key and fallback order are configured on the server in your local .env file.</p>
             </div>
 
             <div>
@@ -156,47 +156,8 @@
               </div>
             </div>
 
-            <div class="border-t border-slate-200 pt-6">
-              <h3 class="font-bold text-slate-900 mb-4">API Keys (Stored locally in browser)</h3>
-              <p class="text-sm text-slate-500 mb-4">Keys never leave your browser. Used only for direct API calls to providers.</p>
-              
-              <div class="space-y-4" id="api-keys-container">
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">Gemini API Key</label>
-                  <div class="flex gap-2">
-                    <input type="password" id="api-gemini" class="flex-1 bg-white border border-slate-300 rounded-xl px-4 py-3 text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none" placeholder="AIzaSy...">
-                    <button type="button" id="test-gemini" class="px-4 py-3 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-medium">Test</button>
-                  </div>
-                  <p class="text-xs text-slate-500 mt-1">Get key at <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="text-indigo-600 hover:underline">aistudio.google.com</a> • Free tier: 1500 req/day</p>
-                </div>
-
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">OpenRouter API Key</label>
-                  <div class="flex gap-2">
-                    <input type="password" id="api-openrouter" class="flex-1 bg-white border border-slate-300 rounded-xl px-4 py-3 text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none" placeholder="sk-or-v1-...">
-                    <button type="button" id="test-openrouter" class="px-4 py-3 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-medium">Test</button>
-                  </div>
-                  <p class="text-xs text-slate-500 mt-1">Get key at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener" class="text-indigo-600 hover:underline">openrouter.ai</a> • Free tier: 50 req/day</p>
-                </div>
-
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">HuggingFace API Key</label>
-                  <div class="flex gap-2">
-                    <input type="password" id="api-huggingface" class="flex-1 bg-white border border-slate-300 rounded-xl px-4 py-3 text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none" placeholder="hf_...">
-                    <button type="button" id="test-huggingface" class="px-4 py-3 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-medium">Test</button>
-                  </div>
-                  <p class="text-xs text-slate-500 mt-1">Get key at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener" class="text-indigo-600 hover:underline">huggingface.co</a> • Free tier: 30 req/day</p>
-                </div>
-
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">Groq API Key</label>
-                  <div class="flex gap-2">
-                    <input type="password" id="api-groq" class="flex-1 bg-white border border-slate-300 rounded-xl px-4 py-3 text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none" placeholder="gsk_...">
-                    <button type="button" id="test-groq" class="px-4 py-3 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-medium">Test</button>
-                  </div>
-                  <p class="text-xs text-slate-500 mt-1">Get key at <a href="https://console.groq.com/keys" target="_blank" rel="noopener" class="text-indigo-600 hover:underline">console.groq.com</a> • Free tier: 14400 req/day</p>
-                </div>
-              </div>
+            <div class="border-t border-slate-200 pt-6 text-sm text-slate-600">
+              Gemini credentials and the ordered model fallback chain are configured server-side in `.env`. They are not stored in this browser.
             </div>
           </form>
         </div>
@@ -245,7 +206,7 @@
             <div class="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200">
               <div>
                 <h3 class="font-semibold text-slate-900">Clear All Local Data</h3>
-                <p class="text-sm text-slate-500 mt-1">Remove all history, saved results, preferences, and API keys</p>
+                <p class="text-sm text-slate-500 mt-1">Remove local history, saved results, preferences, and provider settings</p>
               </div>
               <button id="clear-all-data-btn" class="px-4 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 text-sm font-medium">Clear All Data</button>
             </div>
@@ -291,6 +252,7 @@
     </div>
   </footer>
 
+  <script type="module" src="./shared/theme.js"></script>
   <script type="module" src="./config.js"></script>
   <script type="module" src="./shared/auth.js"></script>
   <script type="module" src="./shared/router.js"></script>

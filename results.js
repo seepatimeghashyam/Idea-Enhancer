@@ -145,6 +145,7 @@ const ResultsPage = {
           ? 'research_paper'
           : match.candidate_type === 'repository' ? 'open_source_repository' : match.candidate_type)
       }));
+      this.updateRecentSearchCount(this.results.length);
       this.applyFilters();
       this.renderModeNotice(data);
       this.renderProviderStatus(data);
@@ -172,6 +173,17 @@ const ResultsPage = {
     const results = document.getElementById('results-container');
     if (loading) loading.classList.add('hidden');
     if (results) results.classList.remove('hidden');
+  },
+
+  updateRecentSearchCount(count) {
+    try {
+      const key = 'idea-enhancer-history';
+      const history = JSON.parse(localStorage.getItem(key) || '[]');
+      const match = history.find(item => item.idea === this.currentQuery && item.mode === this.currentMode);
+      if (!match) return;
+      match.resultCount = count;
+      localStorage.setItem(key, JSON.stringify(history));
+    } catch (_) { /* History is optional; search results must still render. */ }
   },
 
   showError(message) {

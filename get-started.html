@@ -169,7 +169,7 @@
                     <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
                     <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite</option>
                   </select>
-                  <p class="text-xs text-slate-500 mt-1">Requires API keys for cloud providers. Ollama runs locally.</p>
+                  <p class="text-xs text-slate-500 mt-1">The model preference is saved locally; the server uses its configured Gemini fallback chain.</p>
                 </div>
                 <div class="flex items-center gap-3">
                   <input type="checkbox" id="pref-auto-enhance" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
@@ -292,6 +292,7 @@
     </div>
   </footer>
 
+  <script type="module" src="./shared/theme.js"></script>
   <script type="module" src="./config.js"></script>
   <script type="module" src="./shared/auth.js"></script>
   <script type="module" src="./shared/router.js"></script>

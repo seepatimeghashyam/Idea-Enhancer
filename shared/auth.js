@@ -7,6 +7,11 @@ const AUTH_KEY = 'idea-enhancer-auth';
 const SESSION_KEY = 'idea-enhancer-session';
 
 export const Auth = {
+  escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[char]);
+  },
   // Check if user is logged in
   isLoggedIn() {
     const session = this.getSession();
@@ -140,12 +145,12 @@ export const Auth = {
             aria-label="User menu"
           >
             <img 
-              src="${user.avatar}" 
+              src="${this.escapeHtml(user.avatar)}"
               alt="" 
               class="w-7 h-7 rounded-full border border-slate-200"
               loading="lazy"
             >
-            <span class="text-sm font-medium text-slate-700 hidden sm:block">${user.name}</span>
+            <span class="text-sm font-medium text-slate-700 hidden sm:block">${this.escapeHtml(user.name)}</span>
             <svg class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
             </svg>
@@ -158,8 +163,8 @@ export const Auth = {
             aria-orientation="vertical"
           >
             <div class="px-4 py-3 border-b border-slate-100">
-              <p class="text-sm font-semibold text-slate-900">${user.name}</p>
-              <p class="text-xs text-slate-500 truncate">${user.email}</p>
+              <p class="text-sm font-semibold text-slate-900">${this.escapeHtml(user.name)}</p>
+              <p class="text-xs text-slate-500 truncate">${this.escapeHtml(user.email)}</p>
             </div>
             
             <a href="settings.html" class="flex items-center gap-2 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-indigo-600" role="menuitem">

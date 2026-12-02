@@ -169,7 +169,7 @@ function initTheme() {
 }
 
 function init() {
-  initTheme();
+  if (!searchForm || !ideaInput) return;
   ideaInput.addEventListener('input', updateCharCount);
   updateCharCount();
 
