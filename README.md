@@ -1,64 +1,227 @@
-# Idea Enhancer
+# Idea Enhancer V2
 
-Idea Enhancer helps engineering students evaluate proposed project ideas against historical project records and discover related academic papers and open-source repositories through live search.
+**Engineering Project Intelligence Platform** — Helps engineering students investigate local historical records and discover related academic papers and open-source repositories through hybrid search and Gemini-powered evidence review.
 
-## Current MVP state
+---
 
-- The responsive HTML/Tailwind/vanilla JavaScript frontend has two separate modes: Offline Demo searches the local historical CSV; Live Research queries OpenAlex and GitHub.
-- `POST /search` preserves the historical Core Search contract. `POST /live-search` reports provider states and ranks external candidates through the app's BM25, dense embedding, and RRF pipeline.
-- Dense ranking uses `BAAI/bge-small-en-v1.5` when available. If the model cannot load, live results are explicitly marked as keyword-only degraded results; if both providers fail, live search returns unavailable and never falls back to historical records.
-- The supplied conservative search-ready dataset is installed at `data/historical_projects.csv`. Its quality limitations are documented in [Dataset Readiness](docs/DATASET_READINESS.md).
-- A sun/moon control switches between the warm light theme and ambient dark theme.
-- Live Research tells users before submission that their idea is sent to OpenAlex and GitHub; Offline Demo states that it does not send the query to those providers. Candidate metadata and source links are shown only when returned by a provider. Search order is not a similarity percentage, originality guarantee, or verification of source claims.
-- Optional AI enhancement retrieves evidence on the server and uses Gemini only when `GEMINI_API_KEY` is configured. The idea and retrieved excerpts are sent to Gemini after the user requests enhancement; no numeric originality score is produced.
+## ✨ Key Features
 
-## Run locally
+| Feature | Description |
+|---------|-------------|
+| **🔍 Hybrid Search** | Smart routing: Local dataset for common domains, Live APIs for novel queries, or both |
+| **📚 Local Collection** | 1,998 records are loaded by core search; metadata completeness varies and records are not all independently verified |
+| **🤖 Gemini Enhancement** | Gemini model fallback chain is configured server-side with `GEMINI_MODELS` |
+| **📊 Enhanced Results** | Tabbed UI (All/Papers/Repos/Local), filters, export (JSON/CSV/BibTeX/RIS) |
+| **💾 Search History** | Timeline view, save/unsave, reload, export — all localStorage |
+| **⚙️ Settings** | Search preferences, Gemini settings, research provider toggles, privacy controls |
+| **🎨 Modern UI** | 7 pages, particle backgrounds, View Transitions, dark/light theme |
 
-Use Python 3.12, matching the CI runtime. On Windows, create and activate a project environment, then install the dependencies:
+---
 
-    py -3.12 -m venv .venv
-    .\.venv\Scripts\Activate.ps1
-    python -m pip install -r requirements.txt
+## 🚀 Run on macOS (Apple Silicon)
 
-Start the API from the repository root:
+Requirements: Python 3.12 and Node.js 20 or newer. With Homebrew:
 
-    python -m uvicorn src.main:app --reload
+```bash
+brew install python@3.12 node
+```
 
-In a second terminal, serve the frontend from the repository root:
+After cloning the `final` branch, double-click **Run Idea Enhancer.command** in the project folder. It prepares the Python and Node dependencies on first launch, starts both servers, and opens the site in your browser. Press **Ctrl+C** in the Terminal window to stop the app.
 
-    python -m http.server 5500
+You can also start it from Terminal:
 
-Open http://localhost:5500. Choose **Offline Demo** to search the supplied local dataset or **Live Research** to search external sources. Live search requires internet access. The first semantic search may download the embedding model; set `LIVE_DENSE_SEARCH=0` to use explicitly degraded BM25-only live ranking. GitHub accepts unauthenticated requests; an optional `GITHUB_TOKEN` raises its rate limit. Copy `.env.example` to `.env` for local configuration. `EMBEDDING_MODEL` and `CHROMA_DB_PATH` configure offline search; `LIVE_EMBEDDING_MODEL` and `LIVE_DENSE_SEARCH` configure live ranking.
+```bash
+./run_mac.sh
+```
 
-For a separately hosted frontend, set its public API origin in `config.js` and add that exact HTTPS frontend origin to the backend's `CORS_ALLOWED_ORIGINS`. Never put API tokens in `config.js`.
+On first launch, the script creates `.venv`, installs dependencies, and copies `.env.example` to `.env`. The browser opens at [http://127.0.0.1:5500](http://127.0.0.1:5500) when Vite starts. Add `GEMINI_API_KEY` to `.env` only if you want AI enhancement; local search works without it. Live search requires internet access. If macOS blocks the `.command` file, Control-click it and choose **Open**.
 
-## Start on the prepared demo laptop
+Manual setup:
 
-Double-click `Run Idea Enhancer.cmd`. It opens the API and frontend in separate windows, then opens http://localhost:5500. Keep both server windows open while presenting. Close both windows to stop the app.
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+npm ci
+cp .env.example .env
+PATH="$PWD/.venv/bin:$PATH" npm run start:dev
+```
 
-Choose **Offline Demo** for a predictable walkthrough using the local historical dataset. Choose **Live Research** to query OpenAlex and GitHub. The first semantic search may take longer while the model loads. Keep the API and frontend server windows open while presenting. Search matches are evidence leads, not proof of similarity, originality, or independent source verification.
+Use the Vite frontend because it proxies API requests to FastAPI. `python -m http.server` serves pages without that API proxy.
 
-The launcher uses Ubuntu WSL and the Python 3.12 environment at `~/.venvs/idea-enhancer-py312`. It does not guess among system interpreters or unrelated virtual environments. Set `IDEA_ENHANCER_WSL_PYTHON` only when using another Python 3.12 executable with the project dependencies installed. Fresh developers should follow the dependency installation instructions above and in [Live Search](docs/LIVE_SEARCH.md).
+---
 
-Run tests with:
+## 🔑 API Keys (Add to `.env`)
 
-    python -m pytest tests -q
+| Key | Purpose | Free Tier | Required? |
+|-----|---------|-----------|-----------|
+| `GEMINI_API_KEY` | Google Gemini models | Set by Google | **Yes** (for AI enhancement) |
+| `GITHUB_TOKEN` | GitHub API rate limit | 5000 req/hr | No (unauthenticated works) |
 
-## Stack
+Create a Gemini key in [Google AI Studio](https://aistudio.google.com/app/apikey) and keep it in the server-side `.env` file. GitHub search can run without a token, with lower rate limits.
 
-- Frontend: HTML, Tailwind CSS CDN, vanilla JavaScript
-- API: Python and FastAPI
-- Retrieval: rank-bm25, ChromaDB, BAAI/bge-small-en-v1.5
-- Fusion: Reciprocal Rank Fusion (RRF)
-- Live discovery: OpenAlex Works API and GitHub Repository Search API via `httpx`
-- Optional enhancement: Gemini API, configured only on the backend
+---
 
-## Developer docs
+## 🌐 Application Pages
 
-- [Live Research setup, providers, states, and evaluation](docs/LIVE_SEARCH.md)
-- [API contract](docs/API_CONTRACT.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Decision log](docs/DECISIONS.md)
-- [Operations, quotas, workflow data flow, and staging checklist](docs/OPERATIONS.md)
+| Page | URL | Purpose |
+|------|-----|---------|
+| **Landing / Login** | `/` | Auth, animated hero, feature overview |
+| **About** | `/about.html` | Methodology, architecture, data sources, scope |
+| **Get Started** | `/get-started.html` | 3-step onboarding (account → prefs → ready) |
+| **Search** | `/search.html` | Hybrid/Local/Live modes, samples, recent history |
+| **Results** | `/results.html` | Tabs, filters, export, AI enhancer side panel |
+| **History** | `/history.html` | Timeline, save/unsave, reload, export |
+| **Settings** | `/settings.html` | Search preferences, Gemini fallback guidance, privacy |
 
-RRF values are ordering values, not similarity percentages. Dataset records and their source URLs still require source-level review before results are described as independently verified.
+---
+
+## 🔧 V2 API Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/health` | GET | Liveness probe |
+| `/health/ready` | GET | Readiness + dependency checks |
+| `/search` | POST | Original Core Search (local only) |
+| `/live-search` | POST | Original Live Search (OpenAlex + GitHub) |
+| `/enhance` | POST | Original Gemini enhancement |
+| `/export` | GET | Export results (JSON/CSV/BibTeX) |
+| `/v2/search/hybrid` | POST | **Smart hybrid search** (auto/local/live/hybrid) |
+| `/v2/providers` | GET | List core and optional research providers |
+| `/v2/search/additional` | POST | Search additional providers |
+| `/v2/providers/test` | POST | Test provider API key |
+
+---
+
+## 📊 Datasets
+
+| File | Records | Source | Description |
+|------|---------|--------|-------------|
+| `data/historical_projects.csv` | **1,998** | Curated historical collection | Canonical file loaded by core local search; completeness and verification vary by record |
+| `data/hybrid_local_real.csv` | Not loaded by core search | Collected research data | Separate collection; not included in the active local search count |
+
+The active core local search loads 1,998 records. Live search separately queries OpenAlex and GitHub when online mode is used. Crossref and arXiv data files are not evidence that those providers are active in the live search path.
+
+---
+
+## 🧪 Testing
+
+```bash
+# Run all tests
+python -m pytest tests -q
+
+# Run with coverage
+python -m pytest tests --cov=src --cov-report=term-missing
+```
+
+**239 tests passing** ✅
+
+---
+
+## 🏗️ Architecture
+
+```
+Frontend (7 pages, vanilla JS + Tailwind)
+    ↓
+FastAPI Backend (src/main.py)
+    ├── Core Search (BM25 + ChromaDB + RRF)
+    ├── Hybrid Search (src/hybrid_search.py)
+    ├── Live Search (OpenAlex, GitHub)
+    ├── Gemini Enhancement (server-configured fallback chain)
+    └── Additional Providers (src/additional_providers.py)
+```
+
+**Stack:**
+- Frontend: HTML, Tailwind CSS CDN, vanilla JavaScript (ES modules)
+- API: Python 3.12+, FastAPI, Uvicorn
+- Retrieval: rank-bm25, ChromaDB, sentence-transformers (BAAI/bge-small-en-v1.5)
+- Fusion: Reciprocal Rank Fusion (RRF, k=60)
+- Optional Reranking: cross-encoder/ms-marco-MiniLM-L-6-v2
+- AI: Gemini API with configured model fallback chain
+
+---
+
+## 📁 Project Structure
+
+```
+Idea-Enhancer/
+├── runcommand.cmd          # One-click startup (Windows)
+├── test_run.py             # Pre-flight checks
+├── requirements.txt        # Python dependencies
+├── .env.example            # API key template
+├── .env                    # Your API keys (gitignored)
+├── config.js               # Frontend config
+├── styles.css              # Global styles
+├── index.html              # Landing/Login
+├── about.html              # About/Methodology
+├── get-started.html        # Onboarding
+├── search.html             # Search workspace
+├── results.html            # Results + enhancer
+├── history.html            # Search history
+├── settings.html           # Preferences
+├── shared/
+│   ├── auth.js             # localStorage auth
+│   └── router.js           # Hash routing + View Transitions
+├── scripts/
+│   ├── collect_real_data.py    # Fetch real records from APIs
+│   ├── create_hybrid_dataset.py # Generate curated dataset
+│   ├── enrich_dataset.py        # Replace placeholder abstracts
+│   └── audit_dataset.py         # Quality audit
+├── src/
+│   ├── main.py              # FastAPI app + V2 endpoints
+│   ├── hybrid_search.py     # Smart routing engine
+│   ├── enhance/             # Gemini evidence-grounded enhancement
+│   ├── additional_providers.py # Optional individually callable research APIs
+│   ├── core/                # BM25, Vector, RRF, Evidence
+│   ├── live_search/         # OpenAlex, GitHub providers
+│   ├── enhance/             # Gemini enhancement
+│   └── database.py          # Engine factory
+├── data/
+│   ├── historical_projects_enriched.csv  (1,998)
+│   └── hybrid_local_real.csv             (collected data, not loaded by core search)
+├── tests/                      # 239 tests
+└── venv/                       # Virtual environment (gitignored)
+```
+
+---
+
+## 🎯 For College Submission (2nd Year CSE)
+
+**What you can explain confidently:**
+
+1. **Data Pipeline** — Core search loads 1,998 historical records; record completeness varies
+2. **Hybrid Search Logic** — Query analysis → complexity/novelty scoring → smart routing
+3. **Gemini Enhancement** — Evidence-grounded analysis using the server-configured Gemini fallback chain
+4. **Frontend Architecture** — SPA with hash routing, View Transitions, localStorage auth
+5. **Search Algorithms** — BM25, dense embeddings, RRF, cross-encoder reranking
+6. **API Design** — RESTful endpoints, rate limiting, health checks, export formats
+7. **Real-world Constraints** — Rate limits, API quotas, graceful degradation, privacy
+
+Vector retrieval is disabled by default (`USE_VECTOR_SEARCH=0`) and can be enabled in `.env`. Authentication is a local demo flow, not production access control. Gemini enhancement requires a valid server-side key and was not verified as part of the latest local checks.
+
+---
+
+## 📄 License
+
+MIT License — Free for educational and research use.
+
+---
+
+## 🤝 Contributing
+
+1. Fork the repo
+2. Create feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit changes (`git commit -m 'Add amazing feature'`)
+4. Push to branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+---
+
+## 📞 Support
+
+- **Issues**: GitHub Issues tab
+- **API Docs**: `http://localhost:8000/docs` (when running)
+- **Health Check**: `http://localhost:8000/health/ready`
+
+---
+
+*Built for engineering students by engineering students. Happy researching! 🚀*

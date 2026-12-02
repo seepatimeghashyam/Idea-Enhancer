@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import threading
@@ -28,6 +29,9 @@ from src.enhance.contracts import EnhanceRequest
 from src.enhance.provider import ProviderBadOutput, ProviderUnavailable
 from src.enhance.service import EnhanceService
 from src.enhance.provider import EnhancementProvider
+from src.hybrid_search import HybridSearchService, HybridSearchConfig, create_hybrid_search_service
+from src.additional_providers import get_additional_provider
+import httpx
 
 MIN_IDEA_LENGTH = 10
 MAX_IDEA_LENGTH = 2000
@@ -239,6 +243,8 @@ def create_app(
 ) -> FastAPI:
     """Create an app with an injectable search boundary for tests and integration."""
     live_service = live_search_service or LiveSearchService()
+    hybrid_service: HybridSearchService | None = None
+    hybrid_service_lock = asyncio.Lock()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -544,7 +550,7 @@ def create_app(
         elif format == "bibtex":
             lines = []
             for m in matches:
-                if m["type"] == "research_paper":
+                if m.get("type") in {"research_paper", "paper", "article"}:
                     lines.append(f'@article{{{m["id"]},')
                     lines.append(f'  title = {{{m["title"]}}},')
                     if m.get("authors"):
@@ -569,6 +575,118 @@ def create_app(
                 "result_count": len(matches),
                 "matches": matches,
             })
+
+    # === V2 Hybrid Search Endpoint ===
+    @app.post("/v2/search/hybrid")
+    async def hybrid_search(
+        idea: str = Body(..., min_length=10, max_length=2000),
+        top_k: int = Body(5, ge=1, le=20),
+        mode: str = Body("auto", pattern="^(auto|local|live|hybrid)$"),
+    ) -> JSONResponse:
+        """Hybrid search with smart routing between local and live sources."""
+        try:
+            hybrid_config = HybridSearchConfig(
+                innovation_threshold=float(os.getenv("HYBRID_INNOVATION_THRESHOLD", "0.7")),
+                common_query_cache_ttl=int(os.getenv("HYBRID_CACHE_TTL", "3600")),
+                enable_cross_encoder=os.getenv("USE_CROSS_ENCODER", "0").strip().lower() not in {"0", "false", "no", "off"},
+                enable_citation_expansion=os.getenv("LIVE_CITATION_EXPANSION", "0").lower() not in {"0", "false", "no"},
+                enable_query_expansion=os.getenv("LIVE_QUERY_EXPANSION", "0").lower() not in {"0", "false", "no"}
+            )
+            
+            nonlocal hybrid_service
+            async with hybrid_service_lock:
+                if hybrid_service is None:
+                    hybrid_service = await create_hybrid_search_service()
+            # Keep the service and its query cache alive between requests.
+            hybrid_service.config = hybrid_config
+            hybrid_service.analyzer.config = hybrid_config
+            
+            result = await hybrid_service.search(idea, top_k, mode)
+            
+            return JSONResponse(content={
+                "status": "success",
+                "query": idea,
+                "mode_used": result["mode_used"],
+                "analysis": result["analysis"],
+                "result_count": result["result_count"],
+                "matches": result["matches"],
+                "warnings": result["warnings"],
+                "latency_ms": result["latency_ms"],
+                "local_count": result.get("local_count", 0),
+                "live_count": result.get("live_count", 0)
+            })
+        except Exception as e:
+            logger.exception("Hybrid search failed")
+            return error_response(500, "HYBRID_SEARCH_FAILED", str(e))
+
+    # === V2 Provider Management ===
+    @app.get("/v2/providers")
+    async def list_providers() -> JSONResponse:
+        """List all available search providers."""
+        return JSONResponse(content={
+            "core_providers": [
+                {"id": "openalex", "name": "OpenAlex", "type": "papers", "free": True, "enabled": True},
+                {"id": "github", "name": "GitHub", "type": "repositories", "free": True, "enabled": True},
+            ],
+            "additional_providers": [
+                {"id": "semantic_scholar", "name": "Semantic Scholar", "type": "papers", "free": True, "enabled": os.getenv("ENABLE_SEMANTIC_SCHOLAR", "0") == "1"},
+                {"id": "arxiv", "name": "arXiv", "type": "preprints", "free": True, "enabled": os.getenv("ENABLE_ARXIV", "0") == "1"},
+                {"id": "crossref", "name": "CrossRef", "type": "doi_metadata", "free": True, "enabled": os.getenv("ENABLE_CROSSREF", "0") == "1"},
+                {"id": "core", "name": "CORE", "type": "open_access", "free": True, "enabled": os.getenv("ENABLE_CORE", "0") == "1"},
+            ]
+        })
+
+    @app.post("/v2/providers/test")
+    async def test_provider(provider_id: str = Body(...), api_key: str = Body(...)) -> JSONResponse:
+        """Test a provider's API key."""
+        try:
+            if provider_id in ["semantic_scholar", "arxiv", "crossref", "core"]:
+                provider = get_additional_provider(provider_id, api_key if api_key else None)
+                # Test with a simple query
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    result = await provider.search("test query", client, limit=1)
+                    return JSONResponse(content={"valid": result.get("state") == "success", "state": result.get("state")})
+            else:
+                return error_response(400, "INVALID_PROVIDER", f"Unknown research provider: {provider_id}")
+        except Exception as e:
+            return JSONResponse(content={"valid": False, "error": str(e)})
+
+    @app.post("/v2/search/additional")
+    async def search_additional_provider(
+        provider_id: str = Body(...),
+        idea: str = Body(..., min_length=10, max_length=2000),
+        top_k: int = Body(10, ge=1, le=50),
+        api_key: str = Body(default=""),
+    ) -> JSONResponse:
+        """Search using an additional provider."""
+        try:
+            if provider_id not in ["semantic_scholar", "arxiv", "crossref", "core"]:
+                return error_response(400, "INVALID_PROVIDER", f"Unknown provider: {provider_id}")
+            
+            provider = get_additional_provider(provider_id, api_key if api_key else None)
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                result = await provider.search(idea, client, limit=top_k)
+            
+            # Convert CandidateRecord objects to dicts for JSON serialization
+            candidates = result.get("candidates", [])
+            serialized_candidates = []
+            for c in candidates:
+                if hasattr(c, 'public_dict'):
+                    serialized_candidates.append(c.public_dict())
+                else:
+                    serialized_candidates.append(c)
+            
+            return JSONResponse(content={
+                "status": "success" if result.get("state") == "success" else "error",
+                "provider": provider_id,
+                "state": result.get("state"),
+                "candidates": serialized_candidates,
+                "error": result.get("error")
+            })
+        except Exception as e:
+            logger.exception("Additional provider search failed")
+            return error_response(500, "PROVIDER_SEARCH_FAILED", str(e))
+
 
     return app
 

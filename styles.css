@@ -264,8 +264,9 @@ body > * {
   position: relative;
   isolation: isolate;
   display: inline-flex;
-  width: 3.25rem;
-  height: 3.25rem;
+  order: 4;
+  width: 5.25rem;
+  height: 5.25rem;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
@@ -279,19 +280,40 @@ body > * {
 .theme-toggle::before {
   content: "";
   position: absolute;
-  inset: -0.65rem;
+  inset: -1.45rem;
   z-index: -1;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(251, 191, 36, 0.2), rgba(251, 191, 36, 0.06) 48%, transparent 74%);
-  opacity: 0.9;
-  transition: background 0.8s ease, opacity 0.8s ease;
+  background: radial-gradient(circle, rgba(255, 208, 106, 0.34), rgba(255, 208, 106, 0.11) 42%, transparent 74%);
+  filter: blur(1px);
+  opacity: 0.92;
+  transition: background 0.8s ease, opacity 0.8s ease, transform 0.7s ease;
 }
+
+.theme-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -1.1rem;
+  z-index: -1;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from -8deg, transparent 0deg 14deg, rgba(190, 128, 33, 0.23) 15deg 16deg, transparent 17deg 30deg);
+  filter: blur(3px);
+  opacity: 0.3;
+  -webkit-mask: radial-gradient(circle, transparent 0 34%, #000 46%, transparent 75%);
+  mask: radial-gradient(circle, transparent 0 34%, #000 46%, transparent 75%);
+  pointer-events: none;
+  transition: opacity 0.7s ease, transform 0.8s ease;
+}
+
+.theme-toggle:hover::before { opacity: 1; transform: scale(1.08); }
+.theme-toggle:hover::after { opacity: 0.46; transform: rotate(5deg); }
+
+#auth-section { order: 3; }
 
 .theme-toggle-art {
   position: relative;
   display: block;
-  width: 2.55rem;
-  height: 2.55rem;
+  width: 4.5rem;
+  height: 4.5rem;
 }
 
 .theme-sun,
@@ -316,7 +338,7 @@ body > * {
   stroke: #94a3b8;
   stroke-width: 1.5;
   stroke-linecap: round;
-  transform: translateY(-2.8rem) rotate(-16deg) scale(0.76);
+  transform: translateY(-4.7rem) rotate(-16deg) scale(0.76);
   opacity: 0;
   filter: drop-shadow(0 0 7px rgba(196, 181, 253, 0.24));
 }
@@ -354,11 +376,16 @@ html[data-theme="dark"] body::after {
 }
 
 html[data-theme="dark"] .theme-toggle::before {
-  background: radial-gradient(circle, rgba(196, 181, 253, 0.19), rgba(167, 139, 250, 0.055) 48%, transparent 74%);
+  background: radial-gradient(circle, rgba(190, 202, 255, 0.25), rgba(129, 151, 224, 0.08) 45%, transparent 74%);
+}
+
+html[data-theme="dark"] .theme-toggle::after {
+  background: repeating-conic-gradient(from -8deg, transparent 0deg 14deg, rgba(196, 210, 239, 0.13) 15deg 16deg, transparent 17deg 30deg);
+  opacity: 0.14;
 }
 
 html[data-theme="dark"] .theme-sun {
-  transform: translateY(2.8rem) rotate(115deg) scale(0.72);
+  transform: translateY(4.7rem) rotate(115deg) scale(0.72);
   opacity: 0;
 }
 

@@ -1,0 +1,47 @@
+/* Page-level motion utilities referenced by the HTML templates. */
+@keyframes page-slide-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes page-slide-down {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes page-fade-out {
+  to { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes page-bounce-in {
+  0% { opacity: 0; transform: scale(.94); }
+  65% { opacity: 1; transform: scale(1.02); }
+  100% { transform: scale(1); }
+}
+
+@keyframes page-pulse-slow {
+  0%, 100% { opacity: .55; transform: scale(1); }
+  50% { opacity: .9; transform: scale(1.06); }
+}
+
+@keyframes page-spin-slow {
+  to { transform: rotate(360deg); }
+}
+
+.animate-slide-up { animation: page-slide-up .32s ease-out both; }
+.animate-slide-down { animation: page-slide-down .22s ease-out both; }
+.animate-fade-out { animation: page-fade-out .2s ease-in both; }
+.animate-bounce-in { animation: page-bounce-in .42s cubic-bezier(.2,.8,.2,1) both; }
+.animate-pulse-slow { animation: page-pulse-slow 5s ease-in-out infinite; }
+.animate-spin-slow { animation: page-spin-slow 12s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-slide-up,
+  .animate-slide-down,
+  .animate-fade-out,
+  .animate-bounce-in,
+  .animate-pulse-slow,
+  .animate-spin-slow {
+    animation: none !important;
+  }
+}
