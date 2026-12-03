@@ -19,5 +19,9 @@ python-dotenv>=1.0,<2
 # --- Data validation (included with FastAPI, explicit for clarity) ---
 pydantic>=2.0,<3
 
+# --- Mentor spreadsheet uploads ---
+openpyxl>=3.1,<4
+xlrd>=2.0,<3
+
 # --- Testing ---
 pytest>=8.0,<9

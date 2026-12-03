@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en" class="h-full scroll-smooth">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+    (() => { let t = null; try { t = localStorage.getItem('idea-enhancer-theme'); } catch (_) {} document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light'; })();
+  </script>
+  <title>Mentor Project Review — Idea Enhancer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./pages.css">
+</head>
+<body class="min-h-full flex flex-col antialiased">
+  <header class="app-header sticky top-0 z-40 bg-[#FBF9F5]/90 backdrop-blur-md border-b border-slate-200/80">
+    <div class="max-w-5xl mx-auto w-full px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
+      <a href="search.html" class="font-bold text-slate-900 hover:text-indigo-700">← Idea Enhancer</a>
+      <button id="theme-toggle" type="button" class="theme-toggle" aria-label="Switch theme"><span class="theme-toggle-art" aria-hidden="true">☼ / ☾</span></button>
+    </div>
+  </header>
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
+    <header class="mb-8">
+      <p class="text-xs font-bold uppercase tracking-wider text-indigo-600">Mentor workspace</p>
+      <h1 class="mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">EL project review</h1>
+      <p class="mt-3 max-w-3xl text-slate-600 leading-relaxed">Track your supervised students, maintain the shared project library, and review ideas using evidence from college projects and online research.</p>
+      <p class="mt-3 inline-flex rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Local demo workspace: sign-in is not enabled. Do not upload private student records to a public deployment.</p>
+    </header>
+
+    <section class="surface-card mb-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7" aria-labelledby="supervision-heading">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div><p class="text-xs font-bold uppercase tracking-wider text-indigo-600">Your supervision</p><h2 id="supervision-heading" class="mt-1 text-xl font-bold text-slate-900">Student roster</h2></div>
+        <div class="flex gap-3 text-sm"><span class="rounded-xl bg-slate-50 px-4 py-2"><strong id="student-count">0</strong> students</span><span class="rounded-xl bg-slate-50 px-4 py-2"><strong id="project-count">0</strong> library projects</span></div>
+      </div>
+      <form id="student-form" class="mt-5 grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+        <label class="text-xs font-semibold text-slate-600">Student name<input id="student-name" required maxlength="160" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="Student name"></label>
+        <label class="text-xs font-semibold text-slate-600">Email (optional)<input id="student-email" type="email" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="student@college.edu"></label>
+        <label class="text-xs font-semibold text-slate-600">Department / section<input id="student-department" maxlength="120" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="3rd Sem CSE"></label>
+        <button class="self-end rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white" type="submit">Add student</button>
+      </form>
+      <div class="mt-3 flex flex-wrap items-center gap-3"><label class="text-xs font-semibold text-slate-600">Or import roster CSV <input id="roster-file" type="file" accept=".csv,text/csv" class="ml-2 max-w-xs text-xs"></label><button id="roster-import-btn" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700">Import roster</button></div>
+      <p id="roster-status" class="mt-3 text-sm text-slate-600" role="status" aria-live="polite"></p>
+      <div id="student-list" class="mt-4 divide-y divide-slate-100"></div>
+      <div id="review-history" class="mt-4 space-y-2"></div>
+    </section>
+
+    <section class="surface-card rounded-2xl border border-slate-200 bg-white p-5 sm:p-7" aria-labelledby="upload-heading">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="upload-heading" class="text-lg font-bold text-slate-900">1. Upload the EL projects spreadsheet</h2>
+          <p class="mt-1 text-sm text-slate-600">Choose CSV, Excel Workbook (.xlsx), or Excel 97–2003 (.xls). The first non-empty row in the first worksheet must have a project-title header. Excel rows without a title are skipped and counted. Team and mentor fields are detected when present; other columns are preserved.</p>
+        </div>
+        <a href="search.html" class="text-sm font-semibold text-indigo-700 hover:underline">Back to idea search</a>
+      </div>
+      <div class="mt-5 flex flex-col sm:flex-row gap-3 sm:items-center">
+        <input id="csv-file" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="block w-full max-w-xl rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700">
+        <button id="upload-btn" type="button" class="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">Upload file</button>
+        <button id="clear-upload-btn" type="button" class="hidden rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Remove upload</button>
+      </div>
+      <p id="upload-status" class="mt-4 text-sm text-slate-600" role="status" aria-live="polite">No file uploaded yet.</p>
+      <div id="upload-preview" class="hidden mt-4 overflow-x-auto rounded-xl border border-slate-200"></div>
+      <p id="import-summary" class="mt-3 text-sm text-slate-600" role="status" aria-live="polite"></p>
+      <button id="import-confirm-btn" type="button" class="hidden mt-3 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white">Add new projects to shared library</button>
+      <div id="project-list" class="mt-4 grid gap-2 sm:grid-cols-2"></div>
+      <p class="mt-4 text-xs text-slate-500">Projects you import are saved locally in this app’s SQLite library and remain after a restart. Exact title duplicates are skipped; possible similar titles are shown for review. This demo database is not shared across different computers.</p>
+    </section>
+
+    <section class="surface-card mt-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7" aria-labelledby="search-heading">
+      <h2 id="search-heading" class="text-lg font-bold text-slate-900">2. Search projects</h2>
+      <div class="mt-4 grid gap-4 sm:grid-cols-[1fr_220px_120px]">
+        <label class="text-sm font-semibold text-slate-700">Idea or project title
+          <input id="mentor-query" type="search" minlength="10" maxlength="2000" placeholder="e.g. Smart irrigation using IoT sensors" class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-normal text-slate-900 placeholder:text-slate-500 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100">
+        </label>
+        <label class="text-sm font-semibold text-slate-700">Search records
+          <select id="mentor-scope" class="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-slate-800">
+            <option value="cohort">Shared college library</option>
+            <option value="both">College library + historical archive</option>
+            <option value="historical">Historical archive</option>
+            <option value="online">Online research</option>
+            <option value="all">All sources</option>
+          </select>
+        </label>
+        <label class="text-sm font-semibold text-slate-700">Max results
+          <select id="mentor-top-k" class="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-slate-800">
+            <option>5</option><option>10</option><option>15</option><option>20</option>
+          </select>
+        </label>
+      </div>
+      <div class="mt-4 flex items-center gap-4">
+        <button id="mentor-search-btn" type="button" class="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800">Find related projects</button>
+        <span id="mentor-search-status" class="text-sm text-slate-600" role="status" aria-live="polite"></span>
+      </div>
+      <p class="mt-2 text-xs text-slate-500">Online and All Sources searches send the idea text to public research providers (OpenAlex and GitHub). Avoid those scopes for confidential proposals.</p>
+      <div id="mentor-export-actions" class="hidden mt-6 rounded-xl border border-indigo-100 bg-indigo-50/70 p-4">
+        <p class="text-sm font-semibold text-slate-800">Export these results for reference</p>
+        <div class="mt-3 flex flex-wrap gap-3">
+          <button id="mentor-export-pdf" type="button" class="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">Print / Save as PDF</button>
+          <button id="mentor-export-word" type="button" class="rounded-lg border border-indigo-300 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-800 hover:bg-indigo-50">Download Word report (.rtf)</button>
+        </div>
+        <p class="mt-2 text-xs text-slate-600">The PDF option opens the browser print dialog; choose “Save as PDF”. The RTF report opens in Microsoft Word and other word processors.</p>
+      </div>
+      <section id="review-editor" class="hidden mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4" aria-labelledby="review-heading">
+        <h3 id="review-heading" class="font-bold text-slate-900">Save mentor review</h3>
+        <div class="mt-3 grid gap-3 sm:grid-cols-[220px_1fr]">
+          <label class="text-sm font-semibold text-slate-700">Review status<select id="review-status" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal"><option>Needs review</option><option>Discussing</option><option>Accepted</option><option>Revise</option></select></label>
+          <label class="text-sm font-semibold text-slate-700">Mentor notes and suggestions<textarea id="review-notes" rows="3" maxlength="5000" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal" placeholder="What should the student validate, narrow, or make distinct?"></textarea></label>
+        </div>
+        <div id="review-suggestions" class="mt-3 space-y-2"></div>
+        <button id="save-review-btn" type="button" class="mt-3 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white">Save review for selected student</button>
+      </section>
+      <div id="mentor-results" class="mt-6 space-y-4"></div>
+    </section>
+  </main>
+  <script type="module" src="./shared/theme.js"></script>
+  <script type="module" src="./config.js"></script>
+  <script type="module" src="./mentor.js"></script>
+</body>
+</html>

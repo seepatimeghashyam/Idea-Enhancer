@@ -31,7 +31,7 @@ if [ ! -d .venv ]; then
 fi
 VENV_PYTHON="$PROJECT_DIR/.venv/bin/python"
 
-if ! "$VENV_PYTHON" -m pip show fastapi uvicorn httpx rank-bm25 chromadb sentence-transformers python-dotenv pydantic pytest >/dev/null 2>&1; then
+if ! "$VENV_PYTHON" -m pip show fastapi uvicorn httpx rank-bm25 chromadb sentence-transformers python-dotenv pydantic openpyxl xlrd pytest >/dev/null 2>&1; then
   "$VENV_PYTHON" -m pip install --upgrade pip
   "$VENV_PYTHON" -m pip install -r requirements.txt
 fi

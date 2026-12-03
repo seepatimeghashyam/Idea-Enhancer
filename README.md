@@ -13,6 +13,7 @@
 | **🤖 Gemini Enhancement** | Gemini model fallback chain is configured server-side with `GEMINI_MODELS` |
 | **📊 Enhanced Results** | Tabbed UI (All/Papers/Repos/Local), filters, export (JSON/CSV/BibTeX/RIS) |
 | **💾 Search History** | Timeline view, save/unsave, reload, export — all localStorage |
+| **Mentor Project Review** | Upload CSV/XLSX/XLS semester data, search EL titles and descriptions, and inspect project, team, and mentor details |
 | **⚙️ Settings** | Search preferences, Gemini settings, research provider toggles, privacy controls |
 | **🎨 Modern UI** | 7 pages, particle backgrounds, View Transitions, dark/light theme |
 
@@ -46,7 +47,7 @@ cp .env.example .env
 PATH="$PWD/.venv/bin:$PATH" npm run start:dev
 ```
 
-Use the Vite frontend because it proxies API requests to FastAPI. `python -m http.server` serves pages without that API proxy.
+Use the Vite frontend because it proxies API requests to FastAPI. `npm run start:dev` starts both servers; its API launcher prefers the project `.venv` Python, then falls back to Python 3 on `PATH`. To choose another interpreter, set `IDEA_ENHANCER_PYTHON` to its executable path. `python -m http.server` serves pages without that API proxy.
 
 ---
 
@@ -65,10 +66,12 @@ Create a Gemini key in [Google AI Studio](https://aistudio.google.com/app/apikey
 
 | Page | URL | Purpose |
 |------|-----|---------|
-| **Landing / Login** | `/` | Auth, animated hero, feature overview |
+| **Landing / Login** | `/` | Product overview and role chooser |
+| **Choose Workspace** | `/access.html` | Demo entry to student or mentor workspace |
 | **About** | `/about.html` | Methodology, architecture, data sources, scope |
 | **Get Started** | `/get-started.html` | 3-step onboarding (account → prefs → ready) |
 | **Search** | `/search.html` | Hybrid/Local/Live modes, samples, recent history |
+| **Mentor Workspace** | `/mentor.html` | Persistent local project library, roster, review notes/status, hybrid search, and exports |
 | **Results** | `/results.html` | Tabs, filters, export, AI enhancer side panel |
 | **History** | `/history.html` | Timeline, save/unsave, reload, export |
 | **Settings** | `/settings.html` | Search preferences, Gemini fallback guidance, privacy |
@@ -89,6 +92,9 @@ Create a Gemini key in [Google AI Studio](https://aistudio.google.com/app/apikey
 | `/v2/providers` | GET | List core and optional research providers |
 | `/v2/search/additional` | POST | Search additional providers |
 | `/v2/providers/test` | POST | Test provider API key |
+| `/mentor/uploads` | POST | Validate and temporarily load a CSV or Excel workbook into the running API process |
+| `/mentor/uploads/{upload_id}` | DELETE | Remove a temporary mentor CSV upload |
+| `/mentor/search` | POST | Search the uploaded EL cohort, historical archive, or both |
 
 ---
 
@@ -100,6 +106,8 @@ Create a Gemini key in [Google AI Studio](https://aistudio.google.com/app/apikey
 | `data/hybrid_local_real.csv` | Not loaded by core search | Collected research data | Separate collection; not included in the active local search count |
 
 The active core local search loads 1,998 records. Live search separately queries OpenAlex and GitHub when online mode is used. Crossref and arXiv data files are not evidence that those providers are active in the live search path.
+
+Mentors can add students individually or import a roster CSV (`name`, optional `email`, optional `department`/`section`). Project imports accept CSV, `.xlsx`, or `.xls`, show a preview, skip exact title duplicates, and flag likely similar titles. The shared local library, roster, and review history persist in `data/mentor_workspace.sqlite3`; project files are temporarily held in API memory only until import. Mentor library search uses BM25 and semantic vectors fused with RRF; results retain team/mentor details and show ranking evidence. Mentors can search the college library, historical archive, online research, or all sources; source labels remain visible in combined results. The workspace supports review statuses, mentor notes, evidence-based discussion starters, and result exports. This is a local demo database on one machine, not secure accounts or a multi-computer college service. Use synthetic or de-identified records until real authentication and deployment security are implemented.
 
 ---
 

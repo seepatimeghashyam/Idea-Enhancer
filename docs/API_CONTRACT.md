@@ -307,3 +307,35 @@ Each live match contains `candidate_id`, `source_provider`, `provider_id`, `cand
 Ranking fields are `rank` (fused rank), `bm25_rank`, `dense_rank`, `rrf_score`, and optional raw `semantic_similarity`. RRF and semantic values are not probabilities or similarity percentages. The API also returns `shared_concepts`, `distinctive_terms`, and a retrieval `explanation`; all are deterministic text-derived evidence. This route does not set the historical `verification_status` field: lexical overlap is evidence for inspection, not independent verification or proof of equivalence.
 
 For bounds, provider-state details, environment configuration, and snapshot evaluation, see [Live Search](LIVE_SEARCH.md).
+
+---
+
+## Mentor CSV review
+
+The mentor review flow accepts base64-encoded file bytes as JSON so it can handle CSV, Excel Workbook (`.xlsx`), and Excel 97–2003 (`.xls`) uploads without a multipart dependency. Files are limited to 5 MB and 1–10,000 non-empty project rows, with at most 100 columns. Excel files use the first worksheet and its first non-empty row as headers; Excel rows without a title are skipped and counted in `skipped_missing_title_count`. A project title header such as `title`, `project_title`, or `project_name` is required. Common description, outcome, theme, technology, team, and mentor headers are detected; every uploaded column is preserved in project results. Search text uses title, description/outcome, theme, and technology fields, not student or mentor names.
+
+An uploaded spreadsheet is held temporarily in API memory for preview, then added to a local SQLite project library. The library, mentor roster, and review history persist in `data/mentor_workspace.sqlite3`; this file is local to one app installation and has no multi-user access control. Demo mode must not be used for confidential student data.
+
+### `POST /mentor/uploads`
+
+Request: `{"filename":"el_projects.xlsx","content_base64":"..."}`. A `201` response returns `upload_id`, `filename`, `row_count`, `skipped_missing_title_count`, `headers`, detected field mappings, and up to three preview rows. Invalid files return the standard error envelope with `INVALID_CSV` or `INVALID_UPLOAD`.
+
+### `DELETE /mentor/uploads/{upload_id}`
+
+Removes an upload from the current API process. Returns `{"status":"success","removed":true|false}`.
+
+### `POST /mentor/imports/preview` and `POST /mentor/imports/commit`
+
+Preview request: `{"upload_id":"..."}` returns row count, exact title duplicate count, and likely similar-title candidates. Commit request: `{"upload_id":"...","filename":"..."}` saves non-duplicate projects and returns import counts. Exact normalized titles are skipped; possible similar titles are informational and may still be imported.
+
+### `GET /mentor/workspace`, `GET /mentor/projects`, `POST /mentor/students`, `POST /mentor/students/import`
+
+Workspace returns roster, student count, project count, and review status counts. The projects route returns saved project details and import provenance. Students may be added individually or imported from a CSV with a `name`/`student_name` column and optional email and department/section. Roster imports are limited to 500 rows and 1 MB; duplicate non-empty emails are skipped.
+
+### `POST /mentor/reviews`, `GET /mentor/students/{student_id}/reviews`
+
+Save a student idea, mentor status (`Needs review`, `Discussing`, `Accepted`, or `Revise`), notes, and retrieved evidence. Review retrieval returns a student’s saved review history.
+
+### `POST /mentor/search`
+
+Request: `{"idea":"...","scope":"cohort","top_k":5}`. `scope` is `cohort`, `historical`, `both`, `online`, or `all`; cohort searches use the persistent shared library and do not require a current upload. The query and `top_k` follow the existing `/search` bounds. The success response includes `matches`, `result_count`, `ranking_mode`, `warnings`, and each record’s `dataset`. Shared-library searches use BM25 and a lazy semantic vector index fused with reciprocal rank fusion (RRF). If the embedding model cannot load, the response reports `bm25_only` and includes a warning. Cohort matches include BM25 and semantic ranks when present, RRF score, cosine similarity where retrieved by the vector ranker, `match_basis`, all original project columns, team/mentor details, shared terms, and result rank. `online` calls the existing OpenAlex/GitHub research service; `all` requests all three sources. Separate source rankings are interleaved and retain the `dataset` label; ranks and similarities are not probabilities or decision verdicts. If online providers fail in an `all` search, available local results are still returned with a warning.
