@@ -36,6 +36,15 @@ export default defineConfig({
           }
         },
       },
+      '/mentor': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+        bypass: (req) => {
+          if (req.url && (req.url.endsWith('.html') || req.url.includes('.'))) {
+            return req.url;
+          }
+        },
+      },
       '/export': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
@@ -60,9 +69,11 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: 'index.html',
+        access: 'access.html',
         about: 'about.html',
         getStarted: 'get-started.html',
         search: 'search.html',
+        mentor: 'mentor.html',
         results: 'results.html',
         history: 'history.html',
         settings: 'settings.html',

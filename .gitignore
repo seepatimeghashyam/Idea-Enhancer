@@ -219,6 +219,10 @@ __marimo__/
 # ChromaDB local storage
 chroma_db/
 
+# Local mentor demo workspace data
+/data/mentor_workspace.sqlite3
+/data/mentor_workspace.sqlite3-*
+
 # Node.js / Vite
 node_modules/
 dist/

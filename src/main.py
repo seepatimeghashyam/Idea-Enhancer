@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import csv
+import io
 import logging
 import os
 import threading
@@ -32,6 +35,8 @@ from src.enhance.provider import EnhancementProvider
 from src.hybrid_search import HybridSearchService, HybridSearchConfig, create_hybrid_search_service
 from src.additional_providers import get_additional_provider
 import httpx
+from src.mentor_csv import MAX_UPLOAD_BYTES, MentorCSVError, remove_upload, search_uploaded_detailed, uploaded_rows, upload_spreadsheet
+from src import mentor_workspace
 
 MIN_IDEA_LENGTH = 10
 MAX_IDEA_LENGTH = 2000
@@ -305,7 +310,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=configured_cors_origins(),
         allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(?::\d+)?$",
-        allow_methods=["POST", "OPTIONS", "GET"],
+        allow_methods=["POST", "OPTIONS", "GET", "DELETE"],
         allow_headers=["Content-Type", "Accept"],
     )
     gateway = search_gateway or CoreSearchGateway()
@@ -360,6 +365,250 @@ def create_app(
 
         status_code = 200 if all(v in ("ok", "unknown") for v in checks.values()) else 503
         return JSONResponse(status_code=status_code, content={"status": "ok" if status_code == 200 else "degraded", "checks": checks})
+
+    @app.post("/mentor/uploads")
+    async def mentor_upload(request: Request) -> JSONResponse:
+        """Accept a small CSV as JSON text and keep it in process memory temporarily."""
+        try:
+            raw = await request.body()
+            if len(raw) > (MAX_UPLOAD_BYTES * 2) + 16_384:
+                raise MentorCSVError("The file must be 5 MB or smaller.")
+            payload = await request.json()
+            if not isinstance(payload, dict):
+                raise MentorCSVError("The upload request must include a supported file.")
+            if isinstance(payload.get("content_base64"), str):
+                content = base64.b64decode(payload["content_base64"], validate=True)
+            elif isinstance(payload.get("content"), str):
+                content = payload["content"].encode("utf-8")
+            else:
+                raise MentorCSVError("The upload request must include the file content.")
+            if len(content) > MAX_UPLOAD_BYTES:
+                raise MentorCSVError("The file must be 5 MB or smaller.")
+            result = upload_spreadsheet(str(payload.get("filename") or "projects.csv"), content)
+            return JSONResponse(status_code=201, content={"status": "success", **result})
+        except MentorCSVError as error:
+            return error_response(422, "INVALID_CSV", str(error))
+        except Exception as error:
+            if isinstance(error, (UnicodeError, ValueError)):
+                return error_response(400, "INVALID_UPLOAD", "Could not read the upload request. Choose a valid CSV, XLSX, or XLS file.")
+            raise
+
+    @app.delete("/mentor/uploads/{upload_id}")
+    def mentor_delete_upload(upload_id: str) -> JSONResponse:
+        removed = remove_upload(upload_id)
+        return JSONResponse(status_code=200, content={"status": "success", "removed": removed})
+
+    @app.get("/mentor/workspace")
+    def mentor_workspace_summary() -> JSONResponse:
+        students = mentor_workspace.list_students()
+        projects = mentor_workspace.list_projects()
+        counts = {status: sum(student["status"] == status for student in students)
+                  for status in ("Needs review", "Discussing", "Accepted", "Revise")}
+        return JSONResponse(status_code=200, content={
+            "status": "success", "students": students, "student_count": len(students),
+            "project_count": len(projects), "review_counts": counts,
+        })
+
+    @app.post("/mentor/students")
+    def mentor_add_student(payload: Any = Body(None)) -> JSONResponse:
+        if not isinstance(payload, dict):
+            return error_response(422, "VALIDATION_ERROR", "The request body must be a JSON object.")
+        try:
+            student = mentor_workspace.add_student(
+                str(payload.get("name") or ""), str(payload.get("email") or ""),
+                str(payload.get("department") or ""), str(payload.get("idea") or ""),
+            )
+        except ValueError as error:
+            return error_response(422, "VALIDATION_ERROR", str(error))
+        return JSONResponse(status_code=201, content={"status": "success", "student": student})
+
+    @app.post("/mentor/students/import")
+    async def mentor_import_students(request: Request) -> JSONResponse:
+        try:
+            raw = await request.body()
+            if len(raw) > 1_500_000:
+                raise ValueError("Roster file must be 1 MB or smaller.")
+            payload = await request.json()
+            if not isinstance(payload, dict):
+                raise ValueError("The roster upload request must be a JSON object.")
+            content = base64.b64decode(payload.get("content_base64", ""), validate=True)
+            if len(content) > 1_000_000:
+                raise ValueError("Roster file must be 1 MB or smaller.")
+            records = list(csv.DictReader(io.StringIO(content.decode("utf-8-sig"))))
+            if not records or len(records) > 500:
+                raise ValueError("The CSV must contain between 1 and 500 student rows.")
+            def field_key(value: str) -> str:
+                return "".join(char for char in value.casefold() if char.isalnum())
+            headers = list(records[0])
+            name_header = next((h for h in headers if field_key(h or "") in {"name", "student", "studentname", "fullname"}), None)
+            email_header = next((h for h in headers if field_key(h or "") in {"email", "studentemail", "emailid"}), None)
+            department_header = next((h for h in headers if field_key(h or "") in {"department", "section", "class", "branch"}), None)
+            if not name_header:
+                raise ValueError("Roster CSV needs a Name or Student Name column.")
+            added = skipped = 0
+            for record in records:
+                name = str(record.get(name_header) or "").strip()
+                if not name:
+                    skipped += 1
+                    continue
+                try:
+                    mentor_workspace.add_student(name, str(record.get(email_header) or "") if email_header else "",
+                                                  str(record.get(department_header) or "") if department_header else "")
+                    added += 1
+                except ValueError:
+                    skipped += 1
+            return JSONResponse(status_code=201, content={"status": "success", "added_count": added, "skipped_count": skipped})
+        except (ValueError, UnicodeError, csv.Error) as error:
+            return error_response(422, "INVALID_ROSTER", str(error))
+
+    @app.get("/mentor/students/{student_id}/reviews")
+    def mentor_student_reviews(student_id: str) -> JSONResponse:
+        students = mentor_workspace.list_students()
+        if not any(student["id"] == student_id for student in students):
+            return error_response(404, "STUDENT_NOT_FOUND", "Student was not found.")
+        return JSONResponse(status_code=200, content={"status": "success", "reviews": mentor_workspace.reviews_for_student(student_id)})
+
+    @app.post("/mentor/reviews")
+    def mentor_save_review(payload: Any = Body(None)) -> JSONResponse:
+        if not isinstance(payload, dict):
+            return error_response(422, "VALIDATION_ERROR", "The request body must be a JSON object.")
+        try:
+            review = mentor_workspace.save_review(
+                str(payload.get("student_id") or ""), str(payload.get("idea") or ""),
+                str(payload.get("status") or "Needs review"), str(payload.get("notes") or ""),
+                payload.get("evidence") if isinstance(payload.get("evidence"), list) else [],
+            )
+        except KeyError as error:
+            return error_response(404, "STUDENT_NOT_FOUND", str(error).strip("'"))
+        except ValueError as error:
+            return error_response(422, "VALIDATION_ERROR", str(error))
+        return JSONResponse(status_code=201, content={"status": "success", "review": review})
+
+    @app.post("/mentor/imports/preview")
+    def mentor_import_preview(payload: Any = Body(None)) -> JSONResponse:
+        if not isinstance(payload, dict) or not isinstance(payload.get("upload_id"), str):
+            return error_response(422, "VALIDATION_ERROR", "A valid upload_id is required.")
+        try:
+            rows, aliases, _filename = uploaded_rows(payload["upload_id"])
+            preview = mentor_workspace.preview_import(rows, str(aliases.get("title") or ""))
+        except MentorCSVError as error:
+            return error_response(422, "UPLOAD_UNAVAILABLE", str(error))
+        return JSONResponse(status_code=200, content={"status": "success", **preview})
+
+    @app.post("/mentor/imports/commit")
+    def mentor_import_commit(payload: Any = Body(None)) -> JSONResponse:
+        if not isinstance(payload, dict) or not isinstance(payload.get("upload_id"), str):
+            return error_response(422, "VALIDATION_ERROR", "A valid upload_id is required.")
+        try:
+            rows, aliases, _filename = uploaded_rows(payload["upload_id"])
+            result = mentor_workspace.import_projects(rows, str(aliases.get("title") or ""), str(payload.get("filename") or "Spreadsheet"))
+            remove_upload(payload["upload_id"])
+        except MentorCSVError as error:
+            return error_response(422, "UPLOAD_UNAVAILABLE", str(error))
+        return JSONResponse(status_code=201, content={"status": "success", **result})
+
+    @app.get("/mentor/projects")
+    def mentor_projects() -> JSONResponse:
+        return JSONResponse(status_code=200, content={"status": "success", "projects": mentor_workspace.list_projects()})
+
+    @app.post("/mentor/search")
+    async def mentor_search(payload: Any = Body(None)) -> JSONResponse:
+        if not isinstance(payload, dict):
+            return error_response(422, "VALIDATION_ERROR", "The request body must be a JSON object.")
+        try:
+            query, top_k, warnings = validate_search_payload(payload)
+        except ContractValidationError as error:
+            return error_response(422, "VALIDATION_ERROR", str(error), error.details)
+        scope = payload.get("scope", "cohort")
+        if scope not in {"cohort", "historical", "both", "online", "all"}:
+            return error_response(422, "VALIDATION_ERROR", "Scope must be cohort, historical, both, online, or all.")
+
+        sources: list[list[dict[str, Any]]] = []
+        search_warnings = list(warnings)
+        ranking_mode = "not_run"
+        if scope in {"cohort", "both", "all"}:
+            try:
+                cohort_search = mentor_workspace.search_projects(query, top_k)
+            except Exception:
+                logger.exception("Mentor shared-library search failed")
+                return error_response(500, "SEARCH_FAILED", "Could not search the shared project library.")
+            if cohort_search["matches"]:
+                sources.append(cohort_search["matches"])
+            search_warnings.extend(cohort_search["warnings"])
+            ranking_mode = cohort_search["ranking_mode"]
+
+        if scope in {"historical", "both", "all"}:
+            try:
+                outcome = gateway.search(query, top_k)
+                archive_matches = [{**format_match(match), "dataset": "historical archive"} for match in outcome.matches]
+            except CoreSearchUnavailable:
+                return error_response(503, "SEARCH_UNAVAILABLE", SEARCH_UNAVAILABLE_MESSAGE)
+            except Exception:
+                logger.exception("Mentor historical search failed")
+                return error_response(500, "SEARCH_FAILED", "Could not search the historical project archive.")
+            if archive_matches:
+                sources.append(archive_matches)
+            if scope == "historical":
+                ranking_mode = "core_search"
+
+        if scope in {"online", "all"}:
+            try:
+                live_outcome = await live_service.search(query, top_k)
+                live_matches = []
+                for match in live_outcome.matches:
+                    candidate_type = match.get("candidate_type")
+                    live_matches.append({
+                        **match,
+                        "project_id": match.get("candidate_id"),
+                        "description_excerpt": match.get("description") or "",
+                        "source_type": "research_paper" if candidate_type == "paper" else "open_source_repository",
+                        "year": match.get("publication_year") if isinstance(match.get("publication_year"), int) else None,
+                        "domain": None,
+                        "technologies": [match["programming_language"]] if match.get("programming_language") else None,
+                        "vector_rank": match.get("dense_rank"),
+                        "shared_elements": match.get("shared_concepts", []),
+                        "dataset": "online research",
+                    })
+                if live_matches:
+                    sources.append(live_matches)
+                search_warnings.extend(live_outcome.warnings)
+                if scope == "online":
+                    ranking_mode = live_outcome.ranking_mode
+            except LiveSearchUnavailable:
+                search_warnings.append("Online sources are unavailable right now; available college records are still shown.")
+            except Exception:
+                logger.exception("Mentor online research failed")
+                search_warnings.append("Online research could not be completed; available college records are still shown.")
+
+        # Source-specific rankings use different score scales, so combine by source order.
+        matches: list[dict[str, Any]] = []
+        if len(sources) > 1:
+            for index in range(max(len(source) for source in sources)):
+                for source in sources:
+                    if index < len(source):
+                        match = source[index]
+                        match["source_rank"] = match.get("rank")
+                        matches.append(match)
+                        if len(matches) >= top_k:
+                            break
+                if len(matches) >= top_k:
+                    break
+            for rank, match in enumerate(matches, start=1):
+                match["rank"] = rank
+            ranking_mode = "source_specific"
+        elif sources:
+            matches = sources[0][:top_k]
+
+        return JSONResponse(status_code=200, content={
+            "status": "success",
+            "query": query,
+            "scope": scope,
+            "result_count": len(matches),
+            "matches": matches,
+            "ranking_mode": ranking_mode,
+            "message": None if matches else "No matching projects were found in the selected dataset.",
+            "warnings": search_warnings,
+        })
 
     @app.exception_handler(RequestValidationError)
     def handle_request_validation_error(_request: Any, exc: RequestValidationError) -> JSONResponse:
